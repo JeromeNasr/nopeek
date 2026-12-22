@@ -40,6 +40,9 @@ export default function PrefsPanel({ className }) {
       <Row title="Keyboard hints" hint="In lessons and drills: show the next key always, or only when you pause.">
         <Seg label="Keyboard hints" value={p.guide} onChange={(v) => setPrefs({ guide: v })} options={[{ id: 'smart', label: 'when I pause' }, { id: 'always', label: 'always' }]} />
       </Row>
+      <Row title="Performance" hint="Light mode turns off animations and halves the camera work. Auto picks it on older laptops.">
+        <Seg label="Performance" value={p.perf} onChange={(v) => setPrefs({ perf: v })} options={[{ id: 'auto', label: 'auto' }, { id: 'light', label: 'light' }, { id: 'full', label: 'full' }]} />
+      </Row>
       <Row title="Hide menus while typing">
         <Seg label="Focus mode" value={p.focusMode} onChange={(v) => setPrefs({ focusMode: v })} options={[{ id: true, label: 'on' }, { id: false, label: 'off' }]} />
       </Row>

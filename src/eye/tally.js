@@ -17,6 +17,21 @@ export const MIN_COVERAGE_PARTIAL = 0.3
 
 const BUCKETS = ['screen', 'keyboard', 'away', 'uncertain', 'unavailable', 'glanceKeyboard', 'glanceAway']
 
+/**
+ * Longest stretch of a run without a keyboard look, in ms.
+ * @param {{startMs:number,durationMs:number}[]} peeks  keyboard looks, ms from run start
+ * @param {number} runMs  length of the run
+ */
+export function longestStretch(peeks, runMs) {
+  let best = 0
+  let prevEnd = 0
+  for (const p of [...peeks].sort((a, b) => a.startMs - b.startMs)) {
+    best = Math.max(best, p.startMs - prevEnd)
+    prevEnd = Math.max(prevEnd, p.startMs + p.durationMs)
+  }
+  return Math.max(best, runMs - prevEnd, 0)
+}
+
 export class SessionTally {
   constructor({ enabled = true, calibrated = true } = {}) {
     this.enabled = enabled
@@ -133,6 +148,7 @@ export class SessionTally {
       peeksPerMin: scored && measured > 0 ? r1(this.peeks.length / (measured / 60000)) : null,
       calibrationLevel: this.quality ?? null,
       // when each keyboard look happened (ms from the first keystroke); used to find peek-trigger keys
+      longestEyesUpMs: scored && this.startT != null && this.lastT != null ? Math.round(longestStretch(this.peeks, this.lastT - this.startT)) : null,
       peekTimes: this.peeks.slice(0, 80).map((p) => ({ startMs: Math.round(p.startMs), durationMs: Math.round(p.durationMs) })),
     }
   }

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { eye } from '../eye/session.js'
-import { useEye } from '../eye/useEye.js'
+import { useEyeValue } from '../eye/useEye.js'
 
 /** Small mirrored preview while typing, so the user can see what the camera sees. Local only. */
 export default function CameraThumb() {
-  const s = useEye()
   const ref = useRef(null)
-  const show = s.settings.enabled && s.settings.showPreview && s.runtime.phase === 'running'
+  // one boolean: the preview does not re-render on every camera frame
+  const show = useEyeValue((s) => s.settings.enabled && s.settings.showPreview && s.runtime.phase === 'running')
   useEffect(() => {
     const v = ref.current
     if (!v || !show) return undefined

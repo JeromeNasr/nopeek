@@ -14,6 +14,7 @@ export const DEFAULT_PREFS = {
   focusMode: true,
   fontScale: 1,
   typeFont: 'serif', // serif | sans | mono
+  perf: 'auto', // auto (light on weak devices) | light | full
 }
 
 const stored = readJSON('prefs.v2') ?? {}
@@ -24,6 +25,20 @@ prefs.theme = LEGACY_THEMES[prefs.theme] ?? prefs.theme
 if (!THEMES[prefs.theme]) prefs.theme = systemTheme
 const listeners = new Set()
 
+/** Older or low-memory machines, or people who asked their system for less motion. */
+export function looksWeak() {
+  if (typeof navigator === 'undefined') return false
+  const cores = navigator.hardwareConcurrency
+  const mem = navigator.deviceMemory
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  return reduced || (cores != null && cores <= 4) || (mem != null && mem <= 4)
+}
+
+/** True when light mode is in effect (chosen, or automatic on a weak device). */
+export function isLite() {
+  return prefs.perf === 'light' || (prefs.perf !== 'full' && looksWeak())
+}
+
 function apply() {
   if (typeof document === 'undefined') return
   const r = document.documentElement
@@ -31,6 +46,7 @@ function apply() {
   r.dataset.caret = prefs.caret
   r.dataset.theme = prefs.theme
   r.dataset.typefont = prefs.typeFont
+  r.dataset.lite = isLite() ? '1' : ''
 }
 apply()
 

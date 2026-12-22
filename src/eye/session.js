@@ -7,6 +7,7 @@
 import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
 import { buildProfile, preflight, profileUsable } from './calibration.js'
 import { GazeTracker, paramsFor, STATE } from './classifier.js'
+import { isLite } from '../lib/prefs.js'
 import { SessionTally } from './tally.js'
 import { FaceTracker } from './tracker.js'
 
@@ -235,7 +236,8 @@ class EyeSession {
     if (this._starting) return this._starting
     this.runtime = { ...this.runtime, phase: 'starting', error: null }
     this._emit()
-    this.tracker = new FaceTracker()
+    // light mode: about 12 camera frames a second instead of 24, which halves the CPU cost
+    this.tracker = new FaceTracker({ targetFps: isLite() ? 12 : 24 })
     const tracker = this.tracker
     tracker.onFrame((f) => this._onFrame(f))
     tracker.onError((e) => {
@@ -327,6 +329,14 @@ class EyeSession {
     this.tally = null
     this._emit()
     return summary
+  }
+
+  /** Milliseconds since the last keyboard look in the current run (0 while looking down); null if not tracking. */
+  eyesUpMs(now = performance.now()) {
+    if (!this.tally || !this.gaze || this.runtime.phase !== 'running') return null
+    if (this.live.state === STATE.KEYBOARD) return 0
+    const last = this.tally.peeks.reduce((m, p) => Math.max(m, p.startMs + p.durationMs), 0)
+    return Math.max(0, now - ((this.tally.startT ?? now) + last))
   }
 
   // ---- frame handling -------------------------------------------------------------

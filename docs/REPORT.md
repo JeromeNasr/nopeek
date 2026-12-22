@@ -123,3 +123,14 @@ camera, worker, WebAssembly and face model working; zero Content Security Policy
 small fonts embedded in the stylesheet), zero requests to other sites, zero console errors; 31 feature checks pass.
 A tab left open during a redeploy reloads once and shows the new version (tested by rebuilding under an open tab).
 Steps, optional settings (feedback and source links) and the checklist for turning accounts on: `docs/DEPLOY.md`.
+
+## 18. Fifth pass: lighter, plus new features
+**Weight** (production build, gzipped): main bundle 129 → 113 kB; the Progress page no longer downloads a 106 kB charting
+library (replaced by a ~3 kB SVG chart with hover values); the serif font uses its weight-only file (132 → 58 kB).
+**Weak laptops**: Settings → Performance (auto / light / full). Light mode, chosen automatically on machines with 4 or fewer
+cores, 4 GB or less memory, or "reduce motion" set, turns off animations and transitions and runs the camera at 12 instead of
+24 frames a second. The camera preview and status widgets no longer re-render on every camera frame.
+**New**: eyes-up streak (live counter after 8 s, longest stretch on the results and in the share card); keyboard heatmap on
+Progress (mistakes or slowness per key, from your own sessions); "Save as image" result card drawn on a canvas.
+**Look**: keycap-style buttons with a solid lower edge that presses down, and a logo/favicon based on the F/J home-row bump.
+**Tests**: 142 (heatmap scoring, longest stretch). Not verified on a real webcam; the light-mode frame rate is untested on real weak hardware.

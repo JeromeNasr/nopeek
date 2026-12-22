@@ -440,3 +440,27 @@ describe('daily plan', () => {
     expect(p.steps[1].title).toMatch(/problem keys/)
   })
 })
+
+describe('keyboard heatmap', () => {
+  it('rates mistakes and slowness per key, ignoring keys with too few presses', async () => {
+    const { keyHeat } = await import('../src/training/heatmap.js')
+    const keys = {
+      KeyA: { n: 100, err: 0, ms: 6000, k: 100 },
+      KeyS: { n: 100, err: 2, ms: 6200, k: 100 },
+      KeyD: { n: 100, err: 5, ms: 6100, k: 100 },
+      KeyF: { n: 100, err: 1, ms: 5900, k: 100 },
+      KeyG: { n: 100, err: 40, ms: 14000, k: 100 },
+      KeyH: { n: 3, err: 3, ms: 900, k: 3 },
+    }
+    const e = keyHeat({ keys }, 'errors')
+    expect(e.heat.KeyA).toBe(0)
+    expect(e.heat.KeyG).toBe(1)
+    expect(e.heat.KeyH).toBeUndefined()
+    expect(e.heat.KeyD).toBeGreaterThan(e.heat.KeyS)
+    const s = keyHeat({ keys }, 'speed')
+    expect(s.heat.KeyG).toBe(1)
+    expect(s.heat.KeyA).toBe(0)
+    expect(s.baseline).toBeGreaterThan(50)
+    expect(keyHeat({ keys: {} }, 'speed').baseline).toBeNull()
+  })
+})

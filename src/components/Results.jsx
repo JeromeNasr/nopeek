@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Badge, Button, Card, CountUp, Notice, SectionTitle, Stat } from './ui.jsx'
 import { cx } from '../lib/cx.js'
+import { downloadShareCard } from '../lib/shareCard.js'
 import { codeLabel } from '../training/keyboard.js'
 import { TRACKING_STATUS } from '../eye/tally.js'
 import { mean } from '../engine/stats.js'
@@ -40,8 +41,9 @@ export function EyeSummary({ tracking, history = [] }) {
     return <Notice tone="warn" title="Eye tracking was unavailable for most of this run">Only {pct(t.coverage ?? 0)} of the run could be measured (camera or face not visible), so no visual-discipline score is given. This is not counted as good or bad discipline.</Notice>
   }
   const rows = (
-    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
       <div><dt className="text-zinc-500">Looked at keyboard</dt><dd className="tabular-nums text-zinc-200">{t.peeks}× {t.peeks ? `· avg ${fmtS(t.avgPeekMs)}` : ''}</dd></div>
+      {t.longestEyesUpMs != null && <div><dt className="text-zinc-500">Longest eyes-up stretch</dt><dd className="tabular-nums text-zinc-200">{fmtS(t.longestEyesUpMs)}</dd></div>}
       <div><dt className="text-zinc-500">Brief glances</dt><dd className="tabular-nums text-zinc-200">{t.glances}</dd></div>
       <div><dt className="text-zinc-500">Looking away</dt><dd className="tabular-nums text-zinc-200">{fmtS(t.awayMs)}</dd></div>
       <div><dt className="text-zinc-500">Tracked</dt><dd className="tabular-nums text-zinc-200">{pct(t.coverage)} of run</dd></div>
@@ -148,6 +150,7 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         {actions}
+        <Button variant="ghost" onClick={() => downloadShareCard(r).catch(() => {})} title="Save this result as a picture">Save as image</Button>
         {saveStatus && <span className="ml-auto text-xs text-zinc-600">{saveStatus}</span>}
       </div>
     </div>

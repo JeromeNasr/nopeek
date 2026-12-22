@@ -37,12 +37,19 @@ const navLinks = [
 ]
 
 const pillCls = ({ isActive }) =>
-  ['btn block rounded-full px-3.5 py-1.5 text-sm max-sm:px-2.5', isActive ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-zinc-100'].join(' ')
+  ['btn block rounded-full px-3.5 py-1.5 text-sm max-sm:px-2.5', isActive ? 'bg-zinc-800 text-white' : 'btn-flat text-zinc-500 hover:text-zinc-100'].join(' ')
 
 export function Logo() {
   return (
-    <span className="font-serif text-[1.35rem] font-semibold leading-none tracking-tight text-white">
-      touchtype<span className="text-emerald-400">.</span>
+    <span className="flex items-center gap-2 font-serif text-[1.35rem] font-semibold leading-none tracking-tight text-white">
+      <svg viewBox="0 0 32 32" className="logo-mark h-7 w-7" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="26" rx="8" fill="var(--accent)" />
+        <rect x="1" y="21" width="30" height="8" rx="4" fill="color-mix(in oklab, var(--accent) 55%, black)" />
+        <path d="M10 10h12M16 10v9" stroke="var(--on-accent)" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+        <rect x="8" y="24" width="6" height="2" rx="1" fill="var(--on-accent)" opacity=".5" />
+        <rect x="18" y="24" width="6" height="2" rx="1" fill="var(--on-accent)" opacity=".5" />
+      </svg>
+      touchtype
     </span>
   )
 }
@@ -53,7 +60,7 @@ function Icon({ d }) {
 
 function Navbar() {
   const { user } = useAuth()
-  const iconCls = ({ isActive }) => ['btn flex h-9 w-9 items-center justify-center rounded-full', isActive ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100'].join(' ')
+  const iconCls = ({ isActive }) => ['btn flex h-9 w-9 items-center justify-center rounded-full', isActive ? 'bg-zinc-800 text-white' : 'btn-flat text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100'].join(' ')
   return (
     <header className="chrome">
       <nav aria-label="Main" className="mx-auto grid max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-y-3 px-6 py-5 max-sm:grid-cols-[1fr_auto]">

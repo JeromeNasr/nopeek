@@ -54,9 +54,21 @@ function RunProgress({ engine, timeLimitMs, totalWords }) {
 }
 
 // Small subscribed leaves: only these re-render on eye-tracker updates, never the typing view.
+function EyesUpStreak() {
+  const on = useEyeValue((e) => e.calibrated && e.settings.enabled && e.runtime.phase === 'running')
+  const [ms, setMs] = useState(null)
+  useEffect(() => {
+    if (!on) return undefined
+    const id = setInterval(() => setMs(eye.eyesUpMs(performance.now())), 1000)
+    return () => clearInterval(id)
+  }, [on])
+  if (!on || ms == null || ms < 8000) return <span className="h-6" />
+  return <span className="h-6 text-xs tabular-nums text-zinc-500" title="Time since you last looked at the keyboard">eyes up · {Math.floor(ms / 1000)} s</span>
+}
+
 function EyesUpHint() {
   const show = useEyeValue((e) => e.settings.hints && e.live.state === STATE.KEYBOARD && e.runtime.phase === 'running')
-  if (!show) return <span className="h-6" />
+  if (!show) return <EyesUpStreak />
   return <span role="status" className="h-6 text-xs font-medium text-[color:var(--warn)]">eyes up – trust your fingers</span>
 }
 

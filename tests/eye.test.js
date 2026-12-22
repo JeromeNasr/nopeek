@@ -593,3 +593,14 @@ describe('several ways of looking at the keyboard', () => {
     expect(n).toBe(0)
   })
 })
+
+describe('longest eyes-up stretch', () => {
+  it('finds the longest gap between keyboard looks, including start and end of the run', async () => {
+    const { longestStretch } = await import('../src/eye/tally.js')
+    expect(longestStretch([], 30000)).toBe(30000)
+    expect(longestStretch([{ startMs: 5000, durationMs: 1000 }, { startMs: 20000, durationMs: 500 }], 30000)).toBe(14000)
+    expect(longestStretch([{ startMs: 1000, durationMs: 500 }], 40000)).toBe(38500)
+    // unsorted and overlapping input
+    expect(longestStretch([{ startMs: 20000, durationMs: 500 }, { startMs: 5000, durationMs: 18000 }], 30000)).toBe(7000)
+  })
+})

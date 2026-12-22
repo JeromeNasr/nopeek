@@ -34,7 +34,7 @@ const FN_ROW = [{ code: 'Escape', label: 'Esc' }, { spacer: 1 }, ...Array.from({
  * @param {boolean} [props.showFingers]  colour keys by finger
  * @param {string|null} [props.focusFinger]  emphasise a single finger's keys
  */
-function KeyboardView({ profile, highlight = null, target = null, showFingers = true, focusFinger = null, pressed = null, onKeyClick = null, compact = false }) {
+function KeyboardView({ profile, highlight = null, target = null, showFingers = true, focusFinger = null, pressed = null, onKeyClick = null, compact = false, heat = null, heatNotes = null }) {
   const ff = FORM_FACTORS[profile.formFactor] ?? FORM_FACTORS.full
   const iso = profile.physical === 'iso'
   const rows = mainRows(iso)
@@ -48,7 +48,8 @@ function KeyboardView({ profile, highlight = null, target = null, showFingers = 
     const inHighlight = !highlight || highlight.includes(k.code)
     const inFinger = !focusFinger || finger === focusFinger
     const dim = !(inHighlight && inFinger)
-    const color = showFingers && finger ? FINGER_COLORS[finger] : null
+    const color = !heat && showFingers && finger ? FINGER_COLORS[finger] : null
+    const h = heat ? heat[k.code] : undefined
     const isTarget = Array.isArray(target) ? target.includes(k.code) : target === k.code
     const Tag = onKeyClick && finger ? 'button' : 'div'
     return (
@@ -60,14 +61,15 @@ function KeyboardView({ profile, highlight = null, target = null, showFingers = 
         className={['kb-key', dim ? 'dim' : '', isTarget ? 'target' : '', pressed === k.code ? 'pressed' : '', Tag === 'button' ? 'cursor-pointer hover:brightness-125' : ''].join(' ')}
         style={{
           width: `calc(var(--u) * ${w} + 0.2rem * ${Math.max(0, w - 1)})`,
-          background: color && !dim ? `${color}26` : undefined,
+          background: heat ? (h == null ? undefined : `color-mix(in oklab, var(--bad) ${Math.round(18 + h * 72)}%, var(--n-800))`) : color && !dim ? `${color}26` : undefined,
+          color: h != null && h > 0.55 ? 'var(--n-50)' : undefined,
           borderColor: color && !dim ? `${color}66` : undefined,
         }}
-        title={finger ? `${label} – ${FINGERS[finger].label}` : label}
+        title={heatNotes?.[k.code] ? `${label}: ${heatNotes[k.code]}` : finger ? `${label} – ${FINGERS[finger].label}` : label}
       >
         {label}
         {home.has(k.code) && (k.code === 'KeyF' || k.code === 'KeyJ') && <span className="bump" />}
-        {showFingers && finger && w <= 1.1 && <span className="badge">{FINGERS[finger].short}</span>}
+        {!heat && showFingers && finger && w <= 1.1 && <span className="badge">{FINGERS[finger].short}</span>}
       </Tag>
     )
   }

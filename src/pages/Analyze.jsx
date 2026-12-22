@@ -1,4 +1,6 @@
-import { Suspense, lazy, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import KeyHeatmap from '../components/KeyHeatmap.jsx'
+import ProgressChart from '../components/ProgressChart.jsx'
 import { SITE } from '../lib/site.js'
 import { Link } from 'react-router-dom'
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, Spinner, Stat } from '../components/ui.jsx'
@@ -11,7 +13,6 @@ import { narrative, summarizeHistory } from '../training/dashboard.js'
 import { FINGERS, FINGER_ORDER, codeLabel } from '../training/keyboard.js'
 import { LESSON_BY_ID } from '../training/lessons.js'
 
-const ProgressChart = lazy(() => import('../components/ProgressChart.jsx'))
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const fmtDateTime = (iso) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -152,11 +153,11 @@ export default function Analyze() {
       <Card className="mt-8">
         <h2 className="text-lg font-semibold text-white">Progress over time</h2>
         <p className="mb-3 mt-1 text-sm text-zinc-400">Speed and accuracy for your last {chartData.length} session{chartData.length === 1 ? '' : 's'}.</p>
-        <Suspense fallback={<Spinner />}>
-          <ProgressChart data={chartData} lines={[{ key: 'wpm', name: 'wpm', color: 'var(--accent)' }, { key: 'accuracy', name: 'accuracy %', color: 'var(--n-400)', axis: 'right' }]} rightDomain={[70, 100]} />
-        </Suspense>
+        <ProgressChart data={chartData} lines={[{ key: 'wpm', name: 'wpm', color: 'var(--accent)' }, { key: 'accuracy', name: 'accuracy %', color: 'var(--n-400)', axis: 'right' }]} rightDomain={[70, 100]} />
         {summary.trend && <p className="mt-3 text-sm text-zinc-400">Newer half vs older half: speed {summary.trend.wpm >= 0 ? '+' : ''}{r1(summary.trend.wpm)} WPM, accuracy {summary.trend.accuracy >= 0 ? '+' : ''}{r1(summary.trend.accuracy)} points.</p>}
       </Card>
+
+      {hasKeyData && <KeyHeatmap agg={rec.agg} profile={profile} />}
 
       <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">
         <Card>
@@ -226,7 +227,7 @@ export default function Analyze() {
           {Object.entries(e.status).filter(([, n]) => n > 0).map(([k, n]) => { const [tone, label] = TRACK_BADGE[k] ?? ['neutral', 'Not recorded']; return <Badge key={k} tone={tone}>{label}: {n}</Badge> })}
         </div>
         {eyeData.length >= 2 ? (
-          <div className="mt-4"><Suspense fallback={<Spinner />}><ProgressChart height={220} data={eyeData} lines={[{ key: 'discipline', name: 'eyes on screen %', color: 'var(--accent)', axis: 'left' }]} /></Suspense></div>
+          <div className="mt-4"><ProgressChart height={220} data={eyeData} lines={[{ key: 'discipline', name: 'eyes on screen %', color: 'var(--accent)', axis: 'left' }]} /></div>
         ) : <p className="mt-4 text-sm text-zinc-500">{e.measuredSessions === 0 ? 'No measured runs yet. Calibrate in Settings and type with eye tracking on.' : 'At least two measured runs are needed for a trend.'}</p>}
         <div className="mt-5 border-t border-zinc-800 pt-4">
           <h3 className="font-medium text-white">Keys you look down for</h3>

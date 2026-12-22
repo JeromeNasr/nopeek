@@ -5,8 +5,8 @@ import { cx } from '../lib/cx.js'
 const BUTTON = {
   primary: 'btn-primary',
   secondary: 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700',
-  ghost: 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800',
-  danger: 'text-[color:var(--bad)] hover:bg-zinc-800',
+  ghost: 'btn-flat text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800',
+  danger: 'btn-flat text-[color:var(--bad)] hover:bg-zinc-800',
 }
 
 export function Button({ variant = 'primary', size = 'md', className, as, to, ...props }) {
@@ -156,7 +156,7 @@ export function Seg({ options, value, onChange, label, format = (v) => v, wrap =
         const text = typeof o === 'object' ? o.label : format(o)
         return (
           <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-            className={cx('btn shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-sm', value === v ? 'bg-zinc-800 text-emerald-400' : 'text-zinc-500 hover:text-zinc-200')}>
+            className={cx('btn shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-sm', value === v ? 'bg-zinc-800 text-emerald-400' : 'btn-flat text-zinc-500 hover:text-zinc-200')}>
             {text}
           </button>
         )
@@ -168,7 +168,7 @@ export function Seg({ options, value, onChange, label, format = (v) => v, wrap =
 export function Toggle({ label, checked, onChange, hint }) {
   return (
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} title={hint}
-      className={cx('btn rounded-full px-3 py-1 text-sm', checked ? 'bg-zinc-800 text-emerald-400' : 'text-zinc-500 hover:text-zinc-200')}>
+      className={cx('btn rounded-full px-3 py-1 text-sm', checked ? 'bg-zinc-800 text-emerald-400' : 'btn-flat text-zinc-500 hover:text-zinc-200')}>
       {label}
     </button>
   )

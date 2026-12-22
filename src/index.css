@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
-@import "@fontsource-variable/newsreader/opsz.css";
+@import "@fontsource-variable/newsreader/wght.css";
 
 /* ------------------------------------------------------------------
    TouchType design system — flat and quiet.
@@ -89,9 +89,16 @@ body {
 
 .gradient-text { color: var(--accent); }
 .btn { transition: background-color 0.12s, color 0.12s, border-color 0.12s, opacity 0.12s; }
-.btn:active:not(:disabled) { opacity: 0.8; }
-.btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 600; border-radius: 9999px; }
+/* Keycap feel: a solid lower edge that the key presses down onto. Pure CSS, no blur or glow. */
+.btn { --edge: var(--n-700); box-shadow: 0 2px 0 var(--edge); transform: translateY(0); }
+.btn-flat, .btn-flat:active:not(:disabled) { box-shadow: none; transform: none; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 var(--edge); }
+.btn-primary { --edge: color-mix(in oklab, var(--accent) 52%, black); background: var(--accent); color: var(--on-accent); font-weight: 600; border-radius: 9999px; box-shadow: 0 3px 0 var(--edge); }
+.btn-primary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 var(--edge); }
 .btn-primary:hover:not(:disabled) { background: color-mix(in oklab, var(--accent) 88%, var(--ink)); }
+
+/* the F and J keys carry a small bump so you can find home by touch: used as the logo motif */
+.logo-mark { display: inline-block; vertical-align: -0.28em; }
 
 kbd {
   font-family: var(--font-mono); font-size: 0.72rem;
@@ -172,6 +179,11 @@ html[data-caret="underline"] .caret { width: 0.55em; height: 2px; margin-top: ca
 .kb-key .bump { position: absolute; bottom: 4px; left: 50%; width: 0.7rem; height: 2px; border-radius: 2px; background: currentColor; opacity: 0.5; transform: translateX(-50%); }
 .kb-guide { transition: opacity 0.25s ease; }
 .kb-guide.resting { opacity: 0.4; }
+
+/* Light mode (weak devices or chosen in Settings): no animation, no transitions, cheaper paint. */
+html[data-lite="1"] *, html[data-lite="1"] *::before, html[data-lite="1"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+html[data-lite="1"] .caret.idle { animation: caret-blink 1s steps(1) infinite !important; }
+html[data-lite="1"] .card, html[data-lite="1"] .kb-key { box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
