@@ -450,7 +450,7 @@ describe('real-world setups that used to break tracking', () => {
 describe('simulated error rates across 25 different users (simulation, not real-world accuracy)', () => {
   const users = Array.from({ length: 25 }, (_, i) => scaledUser(0.15 + (i % 5) * 0.2, 1 + (i % 3) * 0.8))
 
-  it('false-positive peeks stay rare and 1 s peeks are found, for users with a usable calibration', () => {
+  it.each([20, 12, 8])('false-positive peeks stay rare and 1 s peeks are found, for users with a usable calibration (camera at %i fps)', (fps) => {
     let usable = 0
     let fpMinutes = 0
     let fp = 0
@@ -465,19 +465,19 @@ describe('simulated error rates across 25 different users (simulation, not real-
         { kind: 'screen', ms: 20000 }, { kind: 'screen-low', ms: 10000 }, { kind: 'nod', ms: 2500 }, { kind: 'screen', ms: 15000 },
         { kind: 'blink', ms: 150 }, { kind: 'screen', ms: 15000 }, { kind: 'away', ms: 3000 }, { kind: 'screen', ms: 20000 },
         { kind: 'blink', ms: 350 }, { kind: 'up', ms: 2000 }, { kind: 'screen', ms: 20000 },
-      ], { profile, seed: `n${i}` })
+      ], { profile, seed: `n${i}`, fps })
       fp += peeksOf(natural).length
       fpMinutes += natural.frames[natural.frames.length - 1].t / 60000
       // 10 true 1-second peeks
       const sc = []
       for (let k = 0; k < 10; k++) sc.push({ kind: 'screen', ms: 4000 }, { kind: 'down', ms: 1000 })
       sc.push({ kind: 'screen', ms: 3000 })
-      const real = pipeline(u, sc, { profile, seed: `r${i}` })
+      const real = pipeline(u, sc, { profile, seed: `r${i}`, fps })
       truePeeks += 10
       const starts = peeksOf(real)
       found += Math.min(10, starts.length)
     })
-    console.log(`[simulation] usable calibrations: ${usable}/${users.length}; false peeks/min: ${(fp / fpMinutes).toFixed(3)}; 1s-peek recall: ${((found / truePeeks) * 100).toFixed(1)}%`)
+    console.log(`[simulation ${fps} fps] usable calibrations: ${usable}/${users.length}; false peeks/min: ${(fp / fpMinutes).toFixed(3)}; 1s-peek recall: ${((found / truePeeks) * 100).toFixed(1)}%`)
     // weak setups must be refused by calibration rather than silently scored
     expect(usable).toBeGreaterThanOrEqual(12)
     expect(usable).toBeLessThan(users.length)
@@ -602,5 +602,38 @@ describe('longest eyes-up stretch', () => {
     expect(longestStretch([{ startMs: 1000, durationMs: 500 }], 40000)).toBe(38500)
     // unsorted and overlapping input
     expect(longestStretch([{ startMs: 20000, durationMs: 500 }, { startMs: 5000, durationMs: 18000 }], 30000)).toBe(7000)
+  })
+})
+
+describe('why tracking lost time', () => {
+  it('names the dominant cause of unreadable frames', async () => {
+    const { lowConfidenceCause } = await import('../src/eye/classifier.js')
+    const f = { faceWidth: 0.3, marginFrac: 0.1, eyeDisagreement: 0, roll: 0 }
+    expect(lowConfidenceCause(f, 80)).toBeNull()
+    expect(lowConfidenceCause(f, 10)).toBe('dark')
+    expect(lowConfidenceCause({ ...f, faceWidth: 0.05 }, 80)).toBe('far')
+    expect(lowConfidenceCause({ ...f, eyeDisagreement: 0.4 }, 80)).toBe('glare')
+    expect(lowConfidenceCause({ ...f, faceWidth: 0.05, eyeDisagreement: 0.4 }, 80)).toBe('far') // lowest multiplier wins
+  })
+  it('a dark room produces uncertain time attributed to darkness, and advice appears only when it matters', async () => {
+    const { lostTimeAdvice } = await import('../src/eye/advice.js')
+    const user = makeUser()
+    const r = pipeline(user, [{ kind: 'screen', ms: 10000 }, { kind: 'screen', ms: 12000, brightness: 10 }, { kind: 'screen', ms: 10000 }])
+    expect(r.summary.lostCauses.dark ?? 0).toBeGreaterThan(5000)
+    expect(lostTimeAdvice(r.summary)?.cause).toBe('dark')
+    const clean = pipeline(user, [{ kind: 'screen', ms: 30000 }])
+    expect(lostTimeAdvice(clean.summary)).toBeNull()
+  })
+})
+
+describe('a look that began before the run', () => {
+  it('only counts from the first keystroke, and is dropped if it ended before it', () => {
+    const t = new SessionTally({ enabled: true, calibrated: true })
+    t.startT = 1000
+    t.lastT = 1000
+    t.update(1400, { state: 'screen', events: [{ type: 'peek-end', startT: -3000, endT: 1300, durationMs: 4300 }] })
+    expect(t.peeks).toEqual([{ startMs: 0, durationMs: 300 }])
+    t.update(1500, { state: 'screen', events: [{ type: 'peek-end', startT: -3000, endT: 900, durationMs: 3900 }] })
+    expect(t.peeks).toHaveLength(1)
   })
 })

@@ -134,3 +134,15 @@ cores, 4 GB or less memory, or "reduce motion" set, turns off animations and tra
 Progress (mistakes or slowness per key, from your own sessions); "Save as image" result card drawn on a canvas.
 **Look**: keycap-style buttons with a solid lower edge that presses down, and a logo/favicon based on the F/J home-row bump.
 **Tests**: 142 (heatmap scoring, longest stretch). Not verified on a real webcam; the light-mode frame rate is untested on real weak hardware.
+
+## 19. Peek replay and eye-tracking diagnostics
+**Peek replay**: the speed graph on the results screen marks each keyboard look as a band, so you can see what your speed did
+while your eyes were down. **Why tracking struggled**: unreadable frames are now attributed to a cause (too dark, too far, too
+close, face partly out of view, glare or covered eye, head tilted, camera stalled, no face). Live, the status says it
+("Too dark to see you"); on the results, a tip appears when at least 12% of the run was lost to one cause.
+**Bug fixed**: a look that began before the first keystroke and ended just after was counted as a look *during* the run (negative
+start time, inflated count); it now counts only from the first keystroke.
+**Checked**: the simulation (25 users) gives 0 false peeks/min and 100% recall of 1-s looks at 20, 12 and 8 fps, so light mode
+(12 fps) does not cost accuracy in simulation. Real-face fake-webcam run: calibration good, one real look down drawn as one band,
+dim video labelled "Too dark to see you". The simulation is saturated, so it cannot show further accuracy gains; real-world
+accuracy on real webcams remains unmeasured.

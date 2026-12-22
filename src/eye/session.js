@@ -24,7 +24,7 @@ const PUSH_INTERVAL_MS = 120
 const RELEASE_DELAY_MS = 3000
 
 function emptyLive() {
-  return { state: STATE.UNAVAILABLE, label: 'none', score: null, pKeyboard: null, confidence: 0, reason: null, candidate: null, since: null, drift: 0, z: null }
+  return { state: STATE.UNAVAILABLE, label: 'none', score: null, pKeyboard: null, confidence: 0, reason: null, cause: null, candidate: null, since: null, drift: 0, z: null }
 }
 
 class EyeSession {
@@ -372,7 +372,7 @@ class EyeSession {
       if (changed || t - this._lastPush > PUSH_INTERVAL_MS) {
         this.live = {
           state: out.state, label: out.label, score: out.score, pKeyboard: out.pKeyboard, confidence: out.confidence,
-          reason: out.reason ?? null, candidate: out.candidate, since: out.since, z: out.z ?? null,
+          reason: out.reason ?? null, cause: out.cause ?? null, candidate: out.candidate, since: out.since, z: out.z ?? null,
           drift: this.gaze.driftRatio(),
         }
         dirty = true

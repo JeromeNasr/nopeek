@@ -1,12 +1,17 @@
 import { Link } from 'react-router-dom'
 import { Badge, Button, Card, CountUp, Notice, SectionTitle, Stat } from './ui.jsx'
 import { cx } from '../lib/cx.js'
+import { lostTimeAdvice } from '../eye/advice.js'
 import { downloadShareCard } from '../lib/shareCard.js'
 import { codeLabel } from '../training/keyboard.js'
 import { TRACKING_STATUS } from '../eye/tally.js'
 import { mean } from '../engine/stats.js'
 
-export function Sparkline({ series, raw = null, height = 80, label = 'WPM per second' }) {
+/**
+ * Speed per second. With `peeks` (keyboard looks, ms from the first keystroke) and the run length,
+ * each look is drawn as a band, so you can see what happened to your speed while your eyes were down.
+ */
+export function Sparkline({ series, raw = null, height = 80, label = 'WPM per second', peeks = null, durationMs = 0 }) {
   if (!series || series.length < 2) return null
   const w = 600
   const all = [...series, ...(raw ?? [])]
@@ -16,8 +21,14 @@ export function Sparkline({ series, raw = null, height = 80, label = 'WPM per se
   const x = (i) => (i / (series.length - 1)) * w
   const y = (v) => height - 6 - ((v - lo) / (hi - lo || 1)) * (height - 12)
   const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const bands = (peeks ?? []).filter((p) => durationMs > 0 && p.startMs >= 0 && p.startMs < durationMs)
   return (
     <svg viewBox={`0 0 ${w} ${height}`} className="h-24 w-full" role="img" aria-label={`${label}: from ${series[0]} to ${series[series.length - 1]}, peak ${Math.max(...series)}`} preserveAspectRatio="none">
+      {bands.map((p, i) => (
+        <rect key={i} x={(p.startMs / durationMs) * w} y={0} width={Math.max(5, (p.durationMs / durationMs) * w)} height={height} fill="var(--warn)" opacity="0.28">
+          <title>{`Looked at the keyboard for ${(p.durationMs / 1000).toFixed(1)} s, ${(p.startMs / 1000).toFixed(0)} s into the run`}</title>
+        </rect>
+      ))}
       {raw && <path d={path(raw)} fill="none" stroke="var(--n-700)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
       <path className="draw-line" pathLength="1" d={path(series)} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -38,8 +49,10 @@ export function EyeSummary({ tracking, history = [] }) {
     return <Notice tone="warn" title="Eye tracking is not calibrated">Nothing was measured. <Link className="underline" to="/setup#eye">Calibrate</Link> (under a minute).</Notice>
   }
   if (t.status === TRACKING_STATUS.UNAVAILABLE) {
-    return <Notice tone="warn" title="Eye tracking was unavailable for most of this run">Only {pct(t.coverage ?? 0)} of the run could be measured (camera or face not visible), so no visual-discipline score is given. This is not counted as good or bad discipline.</Notice>
+    return <Notice tone="warn" title="Eye tracking was unavailable for most of this run">Only {pct(t.coverage ?? 0)} of the run could be measured (camera or face not visible), so no visual-discipline score is given. This is not counted as good or bad discipline.{lostTimeAdvice(t, 0.05) && <span className="mt-1 block">{lostTimeAdvice(t, 0.05).text}</span>}</Notice>
   }
+  const advice = lostTimeAdvice(t)
+  const tip = advice && <p className="mt-3 rounded-lg bg-zinc-800 px-3 py-2 text-sm text-zinc-300"><strong className="font-medium text-zinc-100">About {Math.round(advice.share * 100)}% of the run was hard to read.</strong> {advice.text}</p>
   const rows = (
     <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
       <div><dt className="text-zinc-500">Looked at keyboard</dt><dd className="tabular-nums text-zinc-200">{t.peeks}× {t.peeks ? `· avg ${fmtS(t.avgPeekMs)}` : ''}</dd></div>
@@ -55,6 +68,7 @@ export function EyeSummary({ tracking, history = [] }) {
         <h3 className="font-medium text-white">Eye tracking: partial <Badge tone="warn">not scored</Badge></h3>
         <p className="mt-1 text-sm text-zinc-400">Only {pct(t.coverage)} of this run was measured, which is too little for a reliable score. Figures below cover just that portion.</p>
         {rows}
+        {tip}
       </Card>
     )
   }
@@ -75,6 +89,7 @@ export function EyeSummary({ tracking, history = [] }) {
         </p>
       )}
       {rows}
+      {tip}
       {t.uncertainMs > 0 && <p className="mt-2 text-xs text-zinc-500">{fmtS(t.uncertainMs)} was uncertain and {fmtS(t.unavailableMs)} unavailable; neither is counted as screen time.</p>}
     </Card>
   )
@@ -99,7 +114,12 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
             <p className="font-serif text-8xl font-medium leading-none tabular-nums text-emerald-400">{r.accuracy == null ? '–' : <><CountUp value={Math.round(r.accuracy)} />%</>}</p>
           </div>
         </div>
-        <Sparkline series={r.wpmHistory} raw={r.rawHistory} />
+        <div>
+          <Sparkline series={r.wpmHistory} raw={r.rawHistory} peeks={r.tracking?.status === 'measured' || r.tracking?.status === 'partial' ? r.tracking.peekTimes : null} durationMs={r.durationMs} />
+          {r.tracking?.peekTimes?.length > 0 && (r.tracking.status === 'measured' || r.tracking.status === 'partial') && (
+            <p className="mt-1 flex items-center gap-2 text-xs text-zinc-500"><span className="h-2.5 w-4 rounded-sm" style={{ background: 'var(--warn)', opacity: 0.45 }} />your eyes were on the keyboard ({r.tracking.peekTimes.length}×)</p>
+          )}
+        </div>
       </div>
       {isBest && <p className="mt-3 text-sm text-emerald-400">New personal best — previous was {Math.round(best)}.</p>}
 

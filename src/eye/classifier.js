@@ -103,15 +103,27 @@ export function paramsFor(sensitivity = 'balanced') {
  * 0.5: a face far from the camera is normal and is not penalised much.
  */
 export function frameConfidence(f, brightness = null) {
-  let q = 1
-  if (f.faceWidth < 0.06) q *= 0.3
-  else if (f.faceWidth < 0.1) q *= 0.8
-  else if (f.faceWidth > 0.8) q *= 0.6
-  if (f.marginFrac < -0.02) q *= 0.5 // part of the face is outside the frame
-  if (brightness != null && brightness < 25) q *= 0.45
-  if ((f.eyeDisagreement ?? 0) > 0.25) q *= 0.5
-  if (f.roll != null && Math.abs(f.roll) > 40) q *= 0.5
-  return q
+  return confidenceFactors(f, brightness).reduce((q, [m]) => q * m, 1)
+}
+
+/** What lowers confidence in a frame: [multiplier, cause] pairs (cause names are used for advice in the UI). */
+export function confidenceFactors(f, brightness = null) {
+  const out = []
+  if (f.faceWidth < 0.06) out.push([0.3, 'far'])
+  else if (f.faceWidth < 0.1) out.push([0.8, 'far'])
+  else if (f.faceWidth > 0.8) out.push([0.6, 'close'])
+  if (f.marginFrac < -0.02) out.push([0.5, 'edge']) // part of the face is outside the frame
+  if (brightness != null && brightness < 25) out.push([0.45, 'dark'])
+  if ((f.eyeDisagreement ?? 0) > 0.25) out.push([0.5, 'glare']) // the two eyes disagree: glare, glasses, a hand or hair over one
+  if (f.roll != null && Math.abs(f.roll) > 40) out.push([0.5, 'tilted'])
+  return out
+}
+
+/** The single biggest reason a frame is hard to read, or null. */
+export function lowConfidenceCause(f, brightness = null) {
+  const factors = confidenceFactors(f, brightness)
+  if (!factors.length) return null
+  return factors.reduce((a, b) => (b[0] < a[0] ? b : a))[1]
 }
 
 /** Is this frame a blink-like eye closure (relative to this user's own eyes)? */
@@ -132,7 +144,7 @@ export function scoreFrame(profile, f, { params = DEFAULT_PARAMS, offset = null,
   const confidence = frameConfidence(f, brightness)
   const { t, z: rawZ } = projectScore(profile, f, offset)
   const z = signalZ(profile, f, offset)
-  if (confidence < params.minConfidence) return { label: 'uncertain', t, llr: null, z, confidence, reason: 'low-confidence' }
+  if (confidence < params.minConfidence) return { label: 'uncertain', t, llr: null, z, confidence, reason: 'low-confidence', cause: lowConfidenceCause(f, brightness) }
   if (t == null) return { label: 'uncertain', t: null, llr: null, z: rawZ, confidence, reason: 'no-signal' }
 
   if (isClosed(profile, f)) {
@@ -468,6 +480,7 @@ export class GazeTracker {
       pKeyboard: this.pK,
       confidence: this.last.confidence ?? 0,
       reason: this.last.reason,
+      cause: this.last.cause ?? null,
       z: this.last.z ?? null,
       candidate: this.aboveSince != null ? 'down' : this.awayCand ? 'away' : null,
       events,

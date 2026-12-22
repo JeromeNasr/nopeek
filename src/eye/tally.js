@@ -38,6 +38,7 @@ export class SessionTally {
     this.calibrated = calibrated
     this.ms = Object.fromEntries(BUCKETS.map((b) => [b, 0]))
     this.peeks = []
+    this.causes = {} // why uncertain/unavailable time was lost: ms per cause
     this.glances = 0
     this.awayEpisodes = 0
     this.lastT = null
@@ -60,6 +61,18 @@ export class SessionTally {
     this.ms[to] += m
   }
 
+  /** A look that began before the run started only counts from the start of the run. */
+  _addPeek(startT, durationMs) {
+    const lead = Math.max(0, this.startT - startT)
+    const dur = durationMs - lead
+    if (dur <= 0) return
+    this.peeks.push({ startMs: Math.max(0, startT - this.startT), durationMs: dur })
+  }
+
+  _cause(c, ms) {
+    this.causes[c] = (this.causes[c] ?? 0) + ms
+  }
+
   /** Feed each tracker output. */
   update(t, out) {
     if (this.startT == null) this.startT = t
@@ -69,6 +82,8 @@ export class SessionTally {
         // a long gap means frames stopped arriving (tab hidden, stalled): not measured
         const bucket = dt > 1000 ? 'unavailable' : this._bucketOfState(out.state)
         this.ms[bucket] += dt
+        if (bucket === 'uncertain') this._cause(out.cause ?? 'unclear', dt)
+        else if (bucket === 'unavailable') this._cause(dt > 1000 ? 'stalled' : out.cause ?? 'no-face', dt)
       }
     }
     this.lastT = t
@@ -78,7 +93,7 @@ export class SessionTally {
           this._move(e.from ?? STATE.SCREEN, 'keyboard', e.confirmedAt - e.startT)
           break
         case 'peek-end':
-          this.peeks.push({ startMs: e.startT - this.startT, durationMs: e.durationMs })
+          this._addPeek(e.startT, e.durationMs)
           // frames after the real return to screen were tallied as keyboard until debounce expired
           this.ms.keyboard = Math.max(0, this.ms.keyboard - Math.max(0, t - e.endT))
           this.ms.screen += Math.max(0, t - e.endT)
@@ -106,7 +121,7 @@ export class SessionTally {
   /** Close any open keyboard period at time t (end of session). */
   finish(t, tracker = null) {
     if (tracker && tracker.state === STATE.KEYBOARD && tracker.keyboardStart != null) {
-      this.peeks.push({ startMs: tracker.keyboardStart - this.startT, durationMs: t - tracker.keyboardStart })
+      this._addPeek(tracker.keyboardStart, t - tracker.keyboardStart)
     }
     return this.summary()
   }
@@ -148,6 +163,7 @@ export class SessionTally {
       peeksPerMin: scored && measured > 0 ? r1(this.peeks.length / (measured / 60000)) : null,
       calibrationLevel: this.quality ?? null,
       // when each keyboard look happened (ms from the first keystroke); used to find peek-trigger keys
+      lostCauses: Object.fromEntries(Object.entries(this.causes).filter(([, v]) => v >= 1500).map(([k, v]) => [k, Math.round(v)])),
       longestEyesUpMs: scored && this.startT != null && this.lastT != null ? Math.round(longestStretch(this.peeks, this.lastT - this.startT)) : null,
       peekTimes: this.peeks.slice(0, 80).map((p) => ({ startMs: Math.round(p.startMs), durationMs: Math.round(p.durationMs) })),
     }
