@@ -146,3 +146,12 @@ start time, inflated count); it now counts only from the first keystroke.
 (12 fps) does not cost accuracy in simulation. Real-face fake-webcam run: calibration good, one real look down drawn as one band,
 dim video labelled "Too dark to see you". The simulation is saturated, so it cannot show further accuracy gains; real-world
 accuracy on real webcams remains unmeasured.
+
+## 20. Backup and offline
+**Back up / restore** (Settings → Privacy & data): download all progress, settings and calibration numbers as one JSON file and restore it
+on any browser. Restoring validates the file (only `touchtype.*` entries, every value must be valid JSON, size-limited) and
+changes nothing if anything is wrong. This matters because history lives only in the browser.
+**Offline / installable**: a small service worker (`public/sw.js`) plus a web manifest. Pages are network-first (a new version
+shows as soon as you are online), build files and fonts are cache-first, and the face model/WebAssembly (~17 MB) are cached the
+first time eye tracking runs. After one visit the app loads instantly and works offline; tested by going offline in a browser
+and visiting every page and typing. Only the app's own files are cached.

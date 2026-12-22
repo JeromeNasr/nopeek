@@ -93,7 +93,9 @@ function Shell() {
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1500))
     const id = idle(() => { pages.learn(); pages.practice() })
-    return () => (window.cancelIdleCallback ?? clearTimeout)(id)
+    // a little later, the rest, so the whole app also works offline after one visit
+    const later = setTimeout(() => idle(() => { pages.analyze(); pages.improve(); pages.setup(); if (SITE.accounts) pages.login() }), 4000)
+    return () => { (window.cancelIdleCallback ?? clearTimeout)(id); clearTimeout(later) }
   }, [])
   return (
     <div className="flex min-h-screen flex-col text-zinc-100">

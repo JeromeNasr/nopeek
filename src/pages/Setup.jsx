@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import EyeSetup from '../components/EyeSetup.jsx'
 import KeyboardSetup from '../components/KeyboardSetup.jsx'
@@ -8,6 +8,7 @@ import { eye } from '../eye/session.js'
 import { useTraining } from '../data/trainingContext.js'
 import { removeKey } from '../data/localStore.js'
 import { cx } from '../lib/cx.js'
+import { downloadBackup, restoreBackup } from '../lib/backup.js'
 
 const SECTIONS = [
   { id: 'eye', label: 'Eye tracking' },
@@ -19,6 +20,7 @@ const SECTIONS = [
 function Privacy() {
   const { refresh } = useTraining()
   const [msg, setMsg] = useState(null)
+  const fileRef = useRef(null)
   const wipe = (label, fn) => {
     if (!window.confirm(`Delete ${label} from this device? This cannot be undone.`)) return
     fn()
@@ -34,6 +36,24 @@ function Privacy() {
         <li><strong className="font-medium text-zinc-200">With your sessions</strong> (on this device, and in your account when signed in): speed, accuracy, per-key error and timing counts, and eye-tracking totals such as time on screen and number of looks down.</li>
         <li>The camera is only on while a typing page or this page is open with eye tracking turned on.</li>
       </ul>
+      <div className="mt-5 rounded-lg bg-zinc-950/40 p-4">
+        <p className="text-sm font-medium text-zinc-200">Back up your progress</p>
+        <p className="mt-0.5 text-xs text-zinc-500">Your history lives only in this browser. Clearing site data, or switching computer, would lose it. Download a file now and restore it anywhere.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={downloadBackup}>Download backup</Button>
+          <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>Restore from file…</Button>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Choose a TouchType backup file" onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (!f) return
+            if (f.size > 8 * 1024 * 1024) { setMsg('That file is too large to be a TouchType backup.'); return }
+            if (!window.confirm('Restore this backup? It replaces the progress and settings stored in this browser.')) return
+            const r = restoreBackup(await f.text())
+            if (r.ok) window.location.reload()
+            else setMsg(r.error)
+          }} />
+        </div>
+      </div>
       <div className="mt-5 flex flex-wrap gap-2">
         <Button variant="danger" size="sm" onClick={() => wipe('eye calibration', () => eye.clearCalibration())}>Delete calibration</Button>
         <Button variant="danger" size="sm" onClick={() => wipe('locally saved sessions', () => removeKey('sessions.v1'))}>Delete local sessions</Button>
