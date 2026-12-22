@@ -15,6 +15,7 @@ import { playKey, playTick } from '../lib/sound.js'
 import { analyzeKeystrokes, attributePeeks } from '../training/analysis.js'
 import { FINGERS, ISO_ONLY_CODES, charToKey, profileFingerOfCode } from '../training/keyboard.js'
 import { evaluateRun } from '../training/lessons.js'
+import { slowestWords } from '../training/slowWords.js'
 
 const MIN_RECORD_MS = 5000
 const MIN_RECORD_KEYS = 10
@@ -161,6 +162,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const handled = useRef(false)
   const eyeEngine = useRef(null)
   const finalized = useRef(null)
+  const finishedAt = useRef(0)
 
   const run = useMemo(() => makeRun(attempt), [makeRun, attempt])
   const engine = useMemo(
@@ -204,6 +206,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const finalize = useCallback(() => {
     if (finalized.current === engine) return
     finalized.current = engine
+    finishedAt.current = performance.now()
     clearFocusMode()
     clearTimeout(hesitateTimer.current)
     const tracking = eye.endSession(performance.now())
@@ -221,7 +224,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     const peekCodes = Object.entries(analysis.peek?.keys ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([code, n]) => ({ code, n }))
     const tooShort = summary.durationMs < MIN_RECORD_MS || keystrokes < MIN_RECORD_KEYS
     setOutcome({
-      engine, result: { ...summary, tracking }, check, mistakes, peekCodes,
+      engine, result: { ...summary, tracking }, check, mistakes, peekCodes, slow: slowestWords(engine.log, engine.words.slice(0, engine.wi + 1)),
       saveStatus: tooShort ? 'Too short to record – runs need at least 5 seconds to count toward your stats.' : 'Saving…',
     })
 
@@ -373,13 +376,17 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   }, [metronome, metroOn, metroMs, engine])
 
   if (shown) {
+    // Typists often press space or enter right after the last word. For a moment after finishing, ignore clicks
+    // (a key release can land on the freshly focused button), so the results are not thrown away by accident.
     return (
+      <div onClickCapture={(e) => { if (performance.now() - finishedAt.current < 800) { e.stopPropagation(); e.preventDefault() } }}>
       <Results
         title={meta.title ?? 'Results'}
         result={shown.result}
         lessonCheck={shown.check}
         mistakeCodes={shown.mistakes}
         peekCodes={shown.peekCodes}
+        slow={shown.slow}
         layout={profile.layout}
         history={sessions}
         saveStatus={shown.saveStatus}
@@ -390,6 +397,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           </>
         }
       />
+      </div>
     )
   }
 

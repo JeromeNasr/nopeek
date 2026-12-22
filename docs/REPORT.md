@@ -155,3 +155,15 @@ changes nothing if anything is wrong. This matters because history lives only in
 shows as soon as you are online), build files and fonts are cache-first, and the face model/WebAssembly (~17 MB) are cached the
 first time eye tracking runs. After one visit the app loads instantly and works offline; tested by going offline in a browser
 and visiting every page and typing. Only the app's own files are cached.
+
+## 21. Daily challenge, slowest words, and a results bug
+**Daily challenge** (`/daily`, linked from the Type page): one text per calendar date (a different format each weekday: quote,
+plain, numbers, punctuation, marathon, code), identical for everyone with that date and the same on every retry. A day is
+cleared with a finished run at 95% accuracy or better; the page shows today's status and a streak of consecutive cleared days.
+Everything is derived from saved sessions (mode `daily-YYYY-MM-DD`); nothing new is stored.
+**Slowest words**: after a run, the words that took longest per letter (time from the previous word's commit, so hesitation
+counts) with how many times slower than your typical word, and a "Drill these words" button. Nothing is shown for short or even
+runs. **Bug fixed**: pressing space or enter right after finishing (very common) released onto the freshly focused "Next test"
+button and restarted the run, discarding the results; clicks are now ignored for 0.8 s after finishing. Also fixed while building:
+the daily page first recreated its run on every render (progress reset when saved sessions loaded).
+Tests: 154. Browser-checked: sloppy run not cleared, same text on retry, clean run cleared, two slow words named at 7x, drill, streak.

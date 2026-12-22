@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Button, Seg, Toggle } from '../components/ui.jsx'
 import { english } from '../data/english.js'
@@ -8,6 +8,7 @@ import { useTraining } from '../data/trainingContext.js'
 import { TIME_OPTIONS, WORD_OPTIONS, codeWords, generateWords, makeSupplier, parseCustomText, quoteWords } from '../engine/textSources.js'
 import { cx } from '../lib/cx.js'
 import { buildDailyPlan } from '../training/dailyPlan.js'
+import { dailyChallenge, dailyStatus, dailyStreak, dayKey } from '../training/daily.js'
 import { specToParams } from '../training/practiceSpec.js'
 
 const DEFAULTS = { mode: 'time', time: 30, words: 25, source: 'words', punctuation: false, numbers: false, keyboard: false, customText: '' }
@@ -18,16 +19,31 @@ const actionTo = (a) => (a.type === 'lesson' ? `/learn/${a.lessonId}` : a.type =
 function Below() {
   const { sessions, progress, rec, loading } = useTraining()
   const plan = useMemo(() => buildDailyPlan({ sessions, rec, progress }), [sessions, rec, progress])
+  const key = dayKey()
+  const today = dailyChallenge(key)
+  const st = dailyStatus(sessions, key)
+  const streak = dailyStreak(sessions, key)
   if (loading) return null
+  const challenge = (
+    <Link to="/daily" className="group mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      <span className={cx('font-mono text-xs', st.cleared ? 'text-emerald-400' : 'text-[color:var(--accent)]')}>{st.cleared ? '✓' : '★'}</span>
+      <span className="text-zinc-200 group-hover:text-white">Daily challenge · {today.title}</span>
+      <span className="text-xs text-zinc-500">{st.cleared ? `cleared, best ${st.best.wpm} wpm` : 'same text for everyone today'}{streak > 0 ? ` · ${streak}-day streak` : ''}</span>
+    </Link>
+  )
   if (sessions.length === 0) {
     return (
+      <div>
+        {challenge}
       <p className="text-sm text-zinc-500">
         New to touch typing? <Link className="text-zinc-200 underline decoration-zinc-600 underline-offset-4 hover:decoration-emerald-400" to="/learn/1.1">Start with lesson 1</Link> — it takes two minutes and teaches where your fingers rest.
       </p>
+      </div>
     )
   }
   return (
     <div>
+      {challenge}
       <p className="mb-2 text-xs text-zinc-500">today · {plan.doneCount} of {plan.steps.length} done</p>
       <ol className="grid gap-x-8 gap-y-1 sm:grid-cols-3">
         {plan.steps.map((s, i) => (
@@ -43,7 +59,12 @@ function Below() {
   )
 }
 
+/** "Drill these words" (from a results screen) saves a custom text and remounts this page to pick it up. */
 export default function Test() {
+  return <TestPage key={useLocation().state?.drill ?? 0} />
+}
+
+function TestPage() {
   const [cfg, setCfg] = useState(() => ({ ...DEFAULTS, ...(readJSON('test.settings') ?? {}) }))
   const [draft, setDraft] = useState(cfg.customText)
   const [showOptions, setShowOptions] = useState(false)

@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { readJSON, writeJSON } from '../data/localStore.js'
 import { Badge, Button, Card, CountUp, Notice, SectionTitle, Stat } from './ui.jsx'
 import { cx } from '../lib/cx.js'
 import { lostTimeAdvice } from '../eye/advice.js'
@@ -32,6 +33,31 @@ export function Sparkline({ series, raw = null, height = 80, label = 'WPM per se
       {raw && <path d={path(raw)} fill="none" stroke="var(--n-700)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
       <path className="draw-line" pathLength="1" d={path(series)} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
+  )
+}
+
+/** The words that cost the most time, with a one-click drill that repeats them. */
+function SlowWords({ slow }) {
+  const navigate = useNavigate()
+  const drill = () => {
+    const list = slow.words.map((w) => w.word)
+    const text = Array.from({ length: 5 }, (_, i) => (i % 2 ? [...list].reverse() : list)).flat().join(' ')
+    writeJSON('test.settings', { ...(readJSON('test.settings') ?? {}), mode: 'custom', customText: text })
+    navigate('/', { state: { drill: Date.now() } })
+  }
+  return (
+    <div className="mt-10">
+      <SectionTitle aside={`your typical word takes about ${slow.typicalPerLetter} ms per letter`}>Slowest words</SectionTitle>
+      <ul className="flex flex-wrap gap-2">
+        {slow.words.map((w) => (
+          <li key={w.word} className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm" title={`${w.ms} ms in total${w.corrected ? ', with a correction' : ''}`}>
+            <span className="font-serif text-base text-zinc-100">{w.word}</span>
+            <span className="ml-2 tabular-nums text-zinc-500">{w.ratio}× slower{w.corrected ? ' · corrected' : ''}</span>
+          </li>
+        ))}
+      </ul>
+      <Button className="mt-3" size="sm" variant="secondary" onClick={drill}>Drill these words</Button>
+    </div>
   )
 }
 
@@ -95,7 +121,7 @@ export function EyeSummary({ tracking, history = [] }) {
   )
 }
 
-export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, layout, history, saveStatus, actions, title = 'result' }) {
+export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, slow = null, layout, history, saveStatus, actions, title = 'result' }) {
   const r = result
   const prev = history.filter((s) => s.wpm > 0)
   const best = prev.length ? Math.max(...prev.map((s) => s.wpm)) : null
@@ -165,6 +191,8 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
           )}
         </div>
       )}
+
+      {slow?.words?.length > 0 && <SlowWords slow={slow} />}
 
       <div className="mt-10"><EyeSummary tracking={r.tracking} history={history} /></div>
 
