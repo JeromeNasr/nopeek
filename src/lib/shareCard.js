@@ -43,12 +43,28 @@ export async function makeShareCard(r) {
 
   // logo
   g.textBaseline = 'alphabetic'
-  g.font = `600 44px ${serif}`
+  const key = (x, y, w, h, rad, fill, alpha = 1) => {
+    g.globalAlpha = alpha
+    g.fillStyle = fill
+    g.beginPath()
+    g.roundRect(x, y, w, h, rad)
+    g.fill()
+    g.globalAlpha = 1
+  }
+  const onAccent = css('--on-accent', '#0f1119')
+  key(90, 76, 50, 48, 13, accent)
+  key(90, 110, 50, 14, 7, '#000', 0.4)
+  key(104, 90, 22, 6, 3, onAccent)
+  key(112, 90, 6, 18, 3, onAccent)
+  g.font = `600 40px ${serif}`
   g.fillStyle = text
-  g.fillText('touchtype', 90, 120)
-  const lw = g.measureText('touchtype').width
-  g.fillStyle = accent
-  g.fillText('.', 90 + lw, 120)
+  g.fillText('touchtype', 156, 113)
+  if (r.headline) {
+    g.textAlign = 'right'
+    g.font = `500 34px ${serif}`
+    g.fillText(r.headline, W - 90, 112, 640)
+    g.textAlign = 'left'
+  }
 
   // big numbers
   g.fillStyle = dim
@@ -73,10 +89,10 @@ export async function makeShareCard(r) {
   for (const [label, value] of stats) {
     g.fillStyle = dim
     g.font = `400 22px ${sans}`
-    g.fillText(label, x, 470)
+    g.fillText(label, x, 454)
     g.fillStyle = text
     g.font = `500 40px ${sans}`
-    g.fillText(value, x, 518)
+    g.fillText(value, x, 500)
     x += Math.max(g.measureText(label).width, g.measureText(value).width) + 70
   }
 
@@ -84,14 +100,14 @@ export async function makeShareCard(r) {
   g.strokeStyle = line
   g.lineWidth = 2
   g.beginPath()
-  g.moveTo(90, 548)
-  g.lineTo(W - 90, 548)
+  g.moveTo(90, 528)
+  g.lineTo(W - 90, 528)
   g.stroke()
   g.fillStyle = dim
   g.font = `400 20px ${sans}`
-  g.fillText(`${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })} · stats by Monkeytype's open-source engine`, 90, 582)
+  g.fillText(`${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })} · stats by Monkeytype's open-source engine`, 90, 562)
   g.textAlign = 'right'
-  g.fillText(location.host, W - 90, 582)
+  g.fillText(location.host, W - 90, 562)
 
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the image'))), 'image/png'))
 }

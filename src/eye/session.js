@@ -18,7 +18,7 @@ const OLD_SAMPLES_KEY = 'eye.samples.v4'
 const KEEP = ['pitch', 'yaw', 'roll', 'gazeV', 'gazeH', 'gazeLid', 'lidTop', 'lookDown', 'blink', 'openness', 'faceWidth', 'marginFrac', 'eyeDisagreement']
 const compact = (seg) => seg.slice(0, 90).map((f) => Object.fromEntries(KEEP.filter((k) => f[k] != null).map((k) => [k, Math.round(f[k] * 1e4) / 1e4]))) // calibration numbers only; never uploaded
 
-const DEFAULT_SETTINGS = { enabled: false, sensitivity: 'balanced', showPreview: true, hints: true }
+const DEFAULT_SETTINGS = { enabled: false, sensitivity: 'balanced', showPreview: true, hints: true, nudge: false }
 
 const PUSH_INTERVAL_MS = 120
 const RELEASE_DELAY_MS = 3000

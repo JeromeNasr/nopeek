@@ -9,7 +9,8 @@ a typing test whose statistics are computed by Monkeytype's own code, and option
 npm install          # also copies the MediaPipe WASM into public/ (scripts/prepare-assets.mjs)
 # optional: accounts/cloud sync use Supabase credentials in .env.development (see .env.example)
 npm run dev
-npm test             # 137 unit/simulation tests
+npm test             # unit and simulation tests
+npm run test:e2e     # browser test of the production build (needs Playwright + Chromium)
 npm run test:db      # applies the migration to a throwaway PostgreSQL and checks it (needs postgres binaries)
 npm run lint && npm run build
 ```

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Button, Seg, Toggle } from '../components/ui.jsx'
 import { english } from '../data/english.js'
@@ -59,12 +59,7 @@ function Below() {
   )
 }
 
-/** "Drill these words" (from a results screen) saves a custom text and remounts this page to pick it up. */
 export default function Test() {
-  return <TestPage key={useLocation().state?.drill ?? 0} />
-}
-
-function TestPage() {
   const [cfg, setCfg] = useState(() => ({ ...DEFAULTS, ...(readJSON('test.settings') ?? {}) }))
   const [draft, setDraft] = useState(cfg.customText)
   const [showOptions, setShowOptions] = useState(false)

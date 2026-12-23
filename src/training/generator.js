@@ -203,6 +203,23 @@ export function generatePracticeWords(spec, { layout = 'qwerty-us', seed = 'prac
       const words = pickFromScored(scored, count)
       return words.length >= 10 ? words : takeUnique(rng, () => pseudoWord(rng, layout, [...chars], [...chars], 3, 5), count)
     }
+    case 'words': {
+      // the given words over and over, each round in a new order, never the same word twice in a row
+      const list = spec.words ?? []
+      if (!list.length) return takeUnique(rng, () => rng.pick(COMMON), count)
+      const out = []
+      const n = Math.min(count, Math.max(12, list.length * 6))
+      while (out.length < n) {
+        const round = [...list]
+        for (let i = round.length - 1; i > 0; i--) {
+          const j = rng.int(i + 1)
+          ;[round[i], round[j]] = [round[j], round[i]]
+        }
+        if (round.length > 1 && round[0] === out[out.length - 1]) round.push(round.shift())
+        out.push(...round)
+      }
+      return out.slice(0, n)
+    }
     case 'accuracy':
       // common, medium-length words: slow, careful practice material
       return takeUnique(rng, () => rng.pick(english.slice(0, 500).filter((w) => w.length >= 4)), count)

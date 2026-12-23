@@ -15,7 +15,8 @@ import { readJSON, writeJSON } from './localStore.js'
 const SESSIONS_KEY = 'sessions.v1'
 const KEYBOARD_KEY = 'keyboard.v1'
 const GOALS_KEY = 'goals.v1'
-const MAX_LOCAL = 250
+const MAX_LOCAL = 3000
+const KEEP_DETAIL = 200 // newest runs keep their full key-by-key analysis; older ones keep only the result
 
 export const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -27,9 +28,24 @@ export function readLocalSessions() {
   return Array.isArray(list) ? list : []
 }
 
+/** Old runs shrink to their result (about 0.5 kB), so years of history and bests fit in the browser. */
+export function compactOldSessions(list, keep = KEEP_DETAIL) {
+  if (list.length <= keep) return list
+  const cut = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[keep - 1].created_at
+  return list.map((s) => {
+    if (s.created_at >= cut || (!s.analysis && !s.wpm_history)) return s
+    const small = { ...s, analysis: null, wpm_history: null }
+    if (s.tracking?.peekTimes) {
+      small.tracking = { ...s.tracking }
+      delete small.tracking.peekTimes
+    }
+    return small
+  })
+}
+
 function writeLocalSessions(list) {
   // keep newest; drop oldest already-synced records first if over the cap
-  let out = list
+  let out = compactOldSessions(list)
   if (out.length > MAX_LOCAL) {
     const sorted = [...out].sort((a, b) => a.created_at.localeCompare(b.created_at))
     const excess = out.length - MAX_LOCAL

@@ -61,7 +61,7 @@ function KeyboardView({ profile, highlight = null, target = null, showFingers = 
         className={['kb-key', dim ? 'dim' : '', isTarget ? 'target' : '', pressed === k.code ? 'pressed' : '', Tag === 'button' ? 'cursor-pointer hover:brightness-125' : ''].join(' ')}
         style={{
           width: `calc(var(--u) * ${w} + 0.2rem * ${Math.max(0, w - 1)})`,
-          background: heat ? (h == null ? undefined : `color-mix(in oklab, var(--bad) ${Math.round(18 + h * 72)}%, var(--n-800))`) : color && !dim ? `${color}26` : undefined,
+          background: heat ? (h == null ? undefined : `color-mix(in oklab, var(--bad) ${Math.round(h * 90)}%, var(--n-700))`) : color && !dim ? `${color}26` : undefined,
           color: h != null && h > 0.55 ? 'var(--n-50)' : undefined,
           borderColor: color && !dim ? `${color}66` : undefined,
         }}

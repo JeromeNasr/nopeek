@@ -58,7 +58,7 @@ export default function ProgressChart({ data, lines, rightDomain = [0, 100], hei
   const last = data[data.length - 1]
 
   return (
-    <div ref={box} className="relative w-full" style={{ height }}>
+    <div ref={box} className="relative w-full">
       <svg width={width} height={height} role="img" aria-label={`Line chart of ${lines.map((l) => l.name).join(' and ')} over ${data.length} runs. Latest: ${lines.map((l) => `${l.name} ${last?.[l.key] ?? 'n/a'}`).join(', ')}.`}
         onPointerMove={move} onPointerLeave={() => setHover(null)} className="touch-pan-y select-none">
         {ticks.map((t) => {

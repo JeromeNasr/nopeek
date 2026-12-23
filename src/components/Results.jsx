@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { readJSON, writeJSON } from '../data/localStore.js'
+import { specToParams } from '../training/practiceSpec.js'
 import { Badge, Button, Card, CountUp, Notice, SectionTitle, Stat } from './ui.jsx'
 import { cx } from '../lib/cx.js'
 import { lostTimeAdvice } from '../eye/advice.js'
@@ -40,10 +40,7 @@ export function Sparkline({ series, raw = null, height = 80, label = 'WPM per se
 function SlowWords({ slow }) {
   const navigate = useNavigate()
   const drill = () => {
-    const list = slow.words.map((w) => w.word)
-    const text = Array.from({ length: 5 }, (_, i) => (i % 2 ? [...list].reverse() : list)).flat().join(' ')
-    writeJSON('test.settings', { ...(readJSON('test.settings') ?? {}), mode: 'custom', customText: text })
-    navigate('/', { state: { drill: Date.now() } })
+    navigate(`/practice?${specToParams({ kind: 'words', words: slow.words.map((w) => w.word), label: 'Your slowest words' })}`)
   }
   return (
     <div className="mt-10">
@@ -121,14 +118,13 @@ export function EyeSummary({ tracking, history = [] }) {
   )
 }
 
-export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, slow = null, layout, history, saveStatus, actions, title = 'result' }) {
+export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, slow = null, layout, history, saveStatus, actions, title = 'result', headline = null, previousBest = null }) {
   const r = result
-  const prev = history.filter((s) => s.wpm > 0)
-  const best = prev.length ? Math.max(...prev.map((s) => s.wpm)) : null
-  const isBest = best != null && prev.length >= 3 && r.wpm > best && (r.accuracy ?? 0) >= 90
+  const isBest = previousBest != null && r.wpm > previousBest && (r.accuracy ?? 0) >= 90
   return (
     <div className="page-enter mx-auto max-w-4xl" aria-live="polite">
       <p className="text-xs text-zinc-500">{title}</p>
+      {headline && <h2 className="mb-6 mt-1 text-3xl font-medium text-white">{headline}</h2>}
       <div className="mt-2 grid gap-x-12 gap-y-8 md:grid-cols-[auto_1fr] md:items-end">
         <div className="flex gap-10">
           <div>
@@ -147,7 +143,7 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
           )}
         </div>
       </div>
-      {isBest && <p className="mt-3 text-sm text-emerald-400">New personal best — previous was {Math.round(best)}.</p>}
+      {isBest && <p className="mt-3 text-sm text-emerald-400">New best for this kind of run. Your previous best was {Math.round(previousBest)} wpm.</p>}
 
       <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 md:grid-cols-6">
         <Stat label="raw" value={Math.round(r.rawWpm)} />
@@ -198,7 +194,7 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         {actions}
-        <Button variant="ghost" onClick={() => downloadShareCard(r).catch(() => {})} title="Save this result as a picture">Save as image</Button>
+        <Button variant="ghost" onClick={() => downloadShareCard({ ...r, headline }).catch(() => {})} title="Save this result as a picture">Save as image</Button>
         {saveStatus && <span className="ml-auto text-xs text-zinc-600">{saveStatus}</span>}
       </div>
     </div>

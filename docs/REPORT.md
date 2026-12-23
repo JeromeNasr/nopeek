@@ -167,3 +167,17 @@ runs. **Bug fixed**: pressing space or enter right after finishing (very common)
 button and restarted the run, discarding the results; clicks are now ignored for 0.8 s after finishing. Also fixed while building:
 the daily page first recreated its run on every render (progress reset when saved sessions loaded).
 Tests: 154. Browser-checked: sloppy run not cleared, same text on retry, clean run cleared, two slow words named at 7x, drill, streak.
+
+## 22. No-peek run, personal bests, calendar, and four bugs
+**Fixed: timed tests could freeze at 0.** A key pressed between the time limit and the next 100 ms clock tick ended the run inside the
+engine without showing or saving a result. With a key every ~150 ms this hit roughly one timed test in three.
+**Fixed:** typing on past the end could still press "Next test" (keys now count only after a 0.7 s pause; mouse and touch are never
+blocked); "New best" vanished once the run was saved and compared unlike runs (now per kind of run, at 90%+ accuracy); the
+eye-tracking comparison included the run itself. "Drill these words" no longer overwrites saved custom text (`/practice?kind=words`).
+**No-peek run** (`/no-peek`): endless typing that ends at the first look at the keyboard; counts only when tracking was reliable.
+**Sound nudge** (off by default): a soft tone when your eyes drop, since an on-screen reminder can't be seen while looking down.
+**Progress**: 20-week practice calendar and personal bests per kind of test. **History**: up to 3000 runs (was 250); beyond the newest
+200, runs keep their result but not the key-by-key detail. **Offline cache**: files from older builds are removed on update.
+**Browser tests are now in the repo** (`npm run test:e2e`, under half a minute): production build with the deployed security headers;
+typing, timed tests, lessons, all seven daily formats, backup, phone width, offline, no policy violations, no third-party requests.
+Real-face fake webcam: no-peek run ended 0.1 s after the test video's look at 16 s; one nudge tone per look. Not tested on real webcams.

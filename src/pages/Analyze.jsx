@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import PracticeCalendar from '../components/PracticeCalendar.jsx'
 import KeyHeatmap from '../components/KeyHeatmap.jsx'
 import ProgressChart from '../components/ProgressChart.jsx'
 import { SITE } from '../lib/site.js'
@@ -12,6 +13,7 @@ import { mean, median } from '../engine/stats.js'
 import { narrative, summarizeHistory } from '../training/dashboard.js'
 import { FINGERS, FINGER_ORDER, codeLabel } from '../training/keyboard.js'
 import { LESSON_BY_ID } from '../training/lessons.js'
+import { noPeekBest, personalBests } from '../training/records.js'
 
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -95,6 +97,9 @@ export default function Analyze() {
     })
   }, [sessions])
 
+  const bests = useMemo(() => personalBests(sessions), [sessions])
+  const npBest = useMemo(() => noPeekBest(sessions), [sessions])
+
   if (loading) return <div className="mx-auto max-w-5xl px-6 py-10"><Spinner label="Loading your sessions…" /></div>
 
   if (sessions.length === 0) {
@@ -156,6 +161,16 @@ export default function Analyze() {
         <ProgressChart data={chartData} lines={[{ key: 'wpm', name: 'wpm', color: 'var(--accent)' }, { key: 'accuracy', name: 'accuracy %', color: 'var(--n-400)', axis: 'right' }]} rightDomain={[70, 100]} />
         {summary.trend && <p className="mt-3 text-sm text-zinc-400">Newer half vs older half: speed {summary.trend.wpm >= 0 ? '+' : ''}{r1(summary.trend.wpm)} WPM, accuracy {summary.trend.accuracy >= 0 ? '+' : ''}{r1(summary.trend.accuracy)} points.</p>}
       </Card>
+
+      <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">
+        <PracticeCalendar sessions={sessions} />
+        <Card>
+          <h2 className="text-lg font-semibold text-white">Personal bests</h2>
+          <p className="mb-3 mt-1 text-sm text-zinc-400">Fastest run of each kind at 90% accuracy or better.{npBest != null ? ` Longest no-peek run: ${npBest} words.` : ''}</p>
+          <Table head={['Test', 'Best', 'Accuracy', 'When']} empty="Finish a timed or word-count test to set your first best."
+            rows={bests.map((b) => [b.label, `${Math.round(b.wpm)} wpm`, `${r1(b.accuracy)}%`, fmtDate(b.at)])} />
+        </Card>
+      </div>
 
       {hasKeyData && <KeyHeatmap agg={rec.agg} profile={profile} />}
 
@@ -264,7 +279,7 @@ export default function Analyze() {
                 return (
                   <tr key={s.id} className="text-zinc-300">
                     <td className="whitespace-nowrap px-5 py-3">{fmtDateTime(s.created_at)}</td>
-                    <td className="px-5 py-3 text-zinc-400">{s.lesson_id ? `Lesson ${s.lesson_id}` : s.practice_kind ? `Practice · ${s.practice_kind}` : s.mode}</td>
+                    <td className="px-5 py-3 text-zinc-400">{s.lesson_id ? `Lesson ${s.lesson_id}` : s.practice_kind ? `Practice · ${s.practice_kind}` : s.mode?.startsWith('daily-') ? 'Daily challenge' : s.mode === 'no-peek' ? `No-peek · ${s.tracking?.noPeekWords ?? '?'} words` : s.mode}</td>
                     <td className="px-5 py-3 tabular-nums">{Math.round(s.wpm)}</td>
                     <td className="px-5 py-3 tabular-nums">{r1(s.accuracy)}%</td>
                     <td className="px-5 py-3 tabular-nums">{s.consistency == null ? '—' : Math.round(s.consistency)}</td>

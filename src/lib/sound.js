@@ -93,6 +93,8 @@ export function playCue(kind) {
   } else if (kind === 'up') {
     note(523, 0, 0.16, 0.16)
     note(784, 0.15, 0.22, 0.16)
+  } else if (kind === 'nudge') {
+    note(392, 0, 0.22, 0.07)
   } else {
     note(659, 0, 0.12, 0.12)
     note(784, 0.09, 0.12, 0.12)

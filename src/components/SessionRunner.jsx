@@ -11,10 +11,11 @@ import { STATE } from '../eye/classifier.js'
 import { eye } from '../eye/session.js'
 import { useEyeCamera, useEyeValue } from '../eye/useEye.js'
 import { usePrefs } from '../lib/prefs.js'
-import { playKey, playTick } from '../lib/sound.js'
+import { playCue, playKey, playTick } from '../lib/sound.js'
 import { analyzeKeystrokes, attributePeeks } from '../training/analysis.js'
 import { FINGERS, ISO_ONLY_CODES, charToKey, profileFingerOfCode } from '../training/keyboard.js'
 import { evaluateRun } from '../training/lessons.js'
+import { previousBest, runKind } from '../training/records.js'
 import { slowestWords } from '../training/slowWords.js'
 
 const MIN_RECORD_MS = 5000
@@ -33,7 +34,7 @@ function useEngineClock(engine, intervalMs) {
   return snap
 }
 
-function LiveHud({ engine, timeLimitMs, totalWords }) {
+function LiveHud({ engine, timeLimitMs, totalWords, endless }) {
   const { live, wi, started } = useEngineClock(engine, 250)
   const remaining = timeLimitMs ? Math.max(0, Math.ceil((timeLimitMs - live.elapsedMs) / 1000)) : null
   const label = 'text-xs text-zinc-500'
@@ -42,7 +43,7 @@ function LiveHud({ engine, timeLimitMs, totalWords }) {
     <div className="flex items-end gap-8" aria-label="Live statistics">
       {timeLimitMs
         ? <div><p className={label}>time</p><p className={`${value} text-emerald-400`}>{started ? remaining : timeLimitMs / 1000}</p></div>
-        : <div><p className={label}>words</p><p className={`${value} text-emerald-400`}>{wi}/{totalWords}</p></div>}
+        : <div><p className={label}>words</p><p className={`${value} text-emerald-400`}>{endless ? wi : `${wi}/${totalWords}`}</p></div>}
       <div><p className={label}>wpm</p><p className={`${value} text-zinc-100`}>{started ? live.wpm : '–'}</p></div>
       <div><p className={label}>acc</p><p className={`${value} text-zinc-100`}>{live.accuracy == null ? '–' : `${Math.round(live.accuracy)}%`}</p></div>
     </div>
@@ -65,6 +66,15 @@ function EyesUpStreak() {
   }, [on])
   if (!on || ms == null || ms < 8000) return <span className="h-6" />
   return <span className="h-6 text-xs tabular-nums text-zinc-500" title="Time since you last looked at the keyboard">eyes up · {Math.floor(ms / 1000)} s</span>
+}
+
+/** Optional soft tone when your eyes drop: an on-screen reminder can't be seen while you look at the keys. */
+function EyeNudge() {
+  const down = useEyeValue((e) => e.settings.nudge && e.live.state === STATE.KEYBOARD && e.runtime.phase === 'running')
+  useEffect(() => {
+    if (down && eye.eyesUpMs() != null) playCue('nudge')
+  }, [down])
+  return null
 }
 
 function EyesUpHint() {
@@ -143,9 +153,10 @@ const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref)
  *
  * @param {object} props
  * @param {(attempt:number)=>{words:string[], timeLimitMs?:number, supplier?:Function}} props.makeRun  builds a run; called again on restart
+ * @param {boolean} [props.endOnPeek]  end the run at the first look at the keyboard (needs calibrated tracking)
  * @param {object} props.meta  { mode, modeKey?, lessonId?, practiceKind?, title? }
  */
-export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboard = false, guideMode = null, metronome = false, Actions = null, actionsProps = null }) {
+export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboard = false, guideMode = null, metronome = false, Actions = null, actionsProps = null, endOnPeek = false }) {
   const { profile, sessions, refresh } = useTraining()
   const prefs = usePrefs()
   useEyeCamera(true)
@@ -162,11 +173,12 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const handled = useRef(false)
   const eyeEngine = useRef(null)
   const finalized = useRef(null)
-  const finishedAt = useRef(0)
+  const lastKeyAt = useRef(0)
+  const keyBlocked = useRef(false)
 
   const run = useMemo(() => makeRun(attempt), [makeRun, attempt])
   const engine = useMemo(
-    () => new TypingEngine({ words: run.words, mode: meta.mode, timeLimitMs: run.timeLimitMs ?? null, fixedLength: !run.timeLimitMs, supplier: run.supplier ?? null }),
+    () => new TypingEngine({ words: run.words, mode: meta.mode, timeLimitMs: run.timeLimitMs ?? null, fixedLength: !run.timeLimitMs && !run.endless, supplier: run.supplier ?? null }),
     [run, meta.mode],
   )
   const totalWords = engine.words.length
@@ -206,7 +218,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const finalize = useCallback(() => {
     if (finalized.current === engine) return
     finalized.current = engine
-    finishedAt.current = performance.now()
+    lastKeyAt.current = performance.now()
+    keyBlocked.current = true
     clearFocusMode()
     clearTimeout(hesitateTimer.current)
     const tracking = eye.endSession(performance.now())
@@ -223,7 +236,13 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       .slice(0, 5)
     const peekCodes = Object.entries(analysis.peek?.keys ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([code, n]) => ({ code, n }))
     const tooShort = summary.durationMs < MIN_RECORD_MS || keystrokes < MIN_RECORD_KEYS
+    const runId = newId()
+    const mode = meta.modeKey ?? meta.mode
+    const words = summary.wordsCompleted
+    if (endOnPeek) tracking.noPeekWords = words
     setOutcome({
+      runId,
+      previousBest: previousBest(sessions, runKind({ mode, lesson_id: meta.lessonId })),
       engine, result: { ...summary, tracking }, check, mistakes, peekCodes, slow: slowestWords(engine.log, engine.words.slice(0, engine.wi + 1)),
       saveStatus: tooShort ? 'Too short to record – runs need at least 5 seconds to count toward your stats.' : 'Saving…',
     })
@@ -233,9 +252,9 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     if (tooShort) return
 
     saveSession({
-      id: newId(),
+      id: runId,
       created_at: new Date().toISOString(),
-      mode: meta.modeKey ?? meta.mode,
+      mode,
       lesson_id: meta.lessonId ?? null,
       practice_kind: meta.practiceKind ?? null,
       passed: check ? check.passed : null,
@@ -262,11 +281,12 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       setOutcome((o) => (o && o.engine === engine ? { ...o, saveStatus } : o))
       refresh()
     })
-  }, [engine, lesson, meta, profile, refresh])
+  }, [engine, lesson, meta, profile, refresh, sessions, endOnPeek])
 
   /** After every engine mutation. No React state is touched unless the test just ended. */
   const settle = useCallback((changed) => {
-    if (!changed) return
+    // a key pressed just after time ran out changes nothing but does end the run, so check that first
+    if (!changed && !engine.finished) return
     surfaceRef.current?.update()
     if (engine.finished) {
       finalize()
@@ -285,10 +305,27 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   useEffect(() => {
     if (!run.timeLimitMs) return undefined
     const id = setInterval(() => {
-      if (engine.started && !engine.finished && engine.tick(performance.now())) finalize()
+      if (!engine.started) return
+      engine.tick(performance.now())
+      if (engine.finished) finalize() // runs once per engine, however the run ended
     }, 100)
     return () => clearInterval(id)
   }, [engine, run.timeLimitMs, finalize])
+
+  // No-peek runs: the first look at the keyboard after your eyes have been up ends the run.
+  useEffect(() => {
+    if (!endOnPeek) return undefined
+    let armed = eye.getSnapshot().live.state === STATE.SCREEN
+    return eye.subscribe(() => {
+      const st = eye.getSnapshot().live.state
+      if (st === STATE.SCREEN) armed = true
+      else if (st === STATE.KEYBOARD && armed && engine.started && !engine.finished) {
+        engine.finishNow(performance.now())
+        surfaceRef.current?.update()
+        finalize()
+      } else if (st === STATE.KEYBOARD) armed = false
+    })
+  }, [endOnPeek, engine, finalize])
 
   // ---- input -----------------------------------------------------------------
   const onKeyDown = useCallback((e) => {
@@ -376,19 +413,35 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   }, [metronome, metroOn, metroMs, engine])
 
   if (shown) {
-    // Typists often press space or enter right after the last word. For a moment after finishing, ignore clicks
-    // (a key release can land on the freshly focused button), so the results are not thrown away by accident.
+    // People keep typing for a moment after a run ends (always, when the clock ends it). Those keys land on the
+    // focused button, and a space would press it and throw the results away. So a key press only counts once
+    // typing has paused for 0.7 s. Mouse and touch are never blocked.
+    const onKeyDownCapture = (e) => {
+      const now = performance.now()
+      keyBlocked.current = now - lastKeyAt.current < 700
+      lastKeyAt.current = now
+      if (keyBlocked.current && (e.key === ' ' || e.key === 'Enter')) e.preventDefault()
+    }
+    const onClickCapture = (e) => {
+      const fromKeyboard = e.detail === 0
+      if (fromKeyboard && keyBlocked.current && performance.now() - lastKeyAt.current < 700) {
+        e.stopPropagation()
+        e.preventDefault()
+      }
+    }
     return (
-      <div onClickCapture={(e) => { if (performance.now() - finishedAt.current < 800) { e.stopPropagation(); e.preventDefault() } }}>
+      <div onKeyDownCapture={onKeyDownCapture} onClickCapture={onClickCapture}>
       <Results
         title={meta.title ?? 'Results'}
+        headline={meta.headline?.(shown.result) ?? null}
+        previousBest={shown.previousBest}
         result={shown.result}
         lessonCheck={shown.check}
         mistakeCodes={shown.mistakes}
         peekCodes={shown.peekCodes}
         slow={shown.slow}
         layout={profile.layout}
-        history={sessions}
+        history={sessions.filter((s) => s.id !== shown.runId)}
         saveStatus={shown.saveStatus}
         actions={
           <>
@@ -404,14 +457,15 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   return (
     <div className="mx-auto w-full max-w-4xl">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <LiveHud engine={engine} timeLimitMs={run.timeLimitMs} totalWords={totalWords} />
+        <LiveHud engine={engine} timeLimitMs={run.timeLimitMs} totalWords={totalWords} endless={run.endless} />
         <div className="flex flex-col items-end gap-1">
           <div className="chrome"><EyeStatus actionable /></div>
           {/* outside the focus-mode chrome: the reminder must stay visible while typing */}
           <EyesUpHint />
+          <EyeNudge />
         </div>
       </div>
-      <RunProgress engine={engine} timeLimitMs={run.timeLimitMs} totalWords={totalWords} />
+      <RunProgress engine={engine} timeLimitMs={run.timeLimitMs} totalWords={run.endless ? run.goalWords ?? 50 : totalWords} />
 
       <div className="relative mt-8">
         <textarea

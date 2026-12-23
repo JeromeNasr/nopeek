@@ -1,0 +1,170 @@
+// Browser test of the production build under the deployed security headers.
+// Needs Playwright with Chromium: `npm i -g playwright && npx playwright install chromium`
+// usage: npm run test:e2e   (sections run in parallel, about half a minute)
+import { createRequire } from 'node:module'
+import { execSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { serveDist } from '../../scripts/serve-dist.mjs'
+
+function loadPlaywright() {
+  for (const base of [import.meta.url, join(execSync('npm root -g').toString().trim(), 'x.js')]) {
+    try { return createRequire(base)('playwright') } catch { /* try the next place */ }
+  }
+  console.error('Playwright is not installed: npm i -g playwright && npx playwright install chromium')
+  process.exit(2)
+}
+const { chromium } = loadPlaywright()
+const shots = process.env.SHOTS
+if (shots) mkdirSync(shots, { recursive: true })
+
+const results = []
+const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? '  ✓' : '  ✗'} ${name}${ok ? '' : ` :: ${extra}`}`) }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const { server, url: base } = await serveDist()
+const browser = await chromium.launch()
+const problems = []
+const external = new Set()
+
+async function open({ width = 1280, height = 800, prefs = { theme: 'dusk', perf: 'full' }, sw = 'block', clock = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: sw, acceptDownloads: true })
+  await ctx.addInitScript((p) => {
+    if (!localStorage.getItem('touchtype.prefs.v2')) localStorage.setItem('touchtype.prefs.v2', JSON.stringify(p))
+    document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP ${e.violatedDirective} ${e.blockedURI}`))
+  }, prefs)
+  const page = await ctx.newPage()
+  if (clock) await page.clock.setFixedTime(clock)
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) problems.push(m.text().slice(0, 200)) })
+  ctx.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(base)) external.add(new URL(r.url()).origin) })
+  return { ctx, page }
+}
+const go = async (page, path) => { await page.goto(base + path); await page.waitForSelector('main h1, .typing-word') }
+const words = (page) => page.$$eval('.typing-word', (e) => e.map((x) => x.textContent))
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('touchtype.sessions.v1') || '[]'))
+const wake = async (page) => { await page.mouse.move(300, 400); await page.mouse.move(320, 420); await sleep(350) }
+const nextTest = async (page) => { await sleep(900); await page.click('text=Next test'); await page.waitForSelector('text=Next test', { state: 'detached' }); await page.waitForSelector('.typing-word') }
+/** Types the visible words, one by one, until the run ends. `slow` maps word index -> ms per key. */
+async function typeRun(page, { ms = 45, slow = {}, wrong = () => false, trailing = true } = {}) {
+  let n = 0
+  for (let i = 0; i < 400; i++) {
+    const w = (await words(page))[i]
+    if (w == null) return
+    for (const c of w) { await page.keyboard.type(wrong(n++) ? '~' : c); await sleep(slow[i] ?? ms) }
+    if (await page.locator('text=words per minute').count()) { if (trailing) await page.keyboard.type(' '); return }
+    await page.keyboard.type(' ')
+  }
+}
+
+async function typePage() {
+  const { ctx, page } = await open()
+  await go(page, '/')
+  await page.click('role=radio[name="25 words"]')
+  await typeRun(page, { slow: { 5: 330, 9: 330 } })
+  await sleep(300)
+  check('results survive a space typed out of habit', await page.locator('text=words per minute').count() === 1)
+  for (let i = 0; i < 12; i++) { await page.keyboard.type(' '); await sleep(120) }
+  check('results survive continued typing for 1.5 s', await page.locator('text=words per minute').count() === 1)
+  await sleep(900); await page.keyboard.press('Enter'); await sleep(400)
+  check('Enter starts the next test once typing has paused', await page.locator('text=words per minute').count() === 0)
+  check('run saved once', (await saved(page)).length === 1)
+
+  await page.evaluate(() => { const k = 'touchtype.test.settings'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), customText: 'my own saved text' })) })
+  await go(page, '/')
+  await typeRun(page, { ms: 38, slow: { 4: 330, 8: 330 }, trailing: false })
+  await page.waitForSelector('text=New best for this kind of run')
+  await sleep(1200)
+  check('best message stays after the run is saved', await page.locator('text=New best for this kind of run').count() === 1)
+  check('slowest words shown', await page.locator('text=Slowest words').count() === 1)
+  if (shots) { await wake(page); await page.screenshot({ path: join(shots, 'results.png'), fullPage: true }) }
+  const [img] = await Promise.all([page.waitForEvent('download'), page.click('text=Save as image')])
+  check('result saved as an image', /wpm\.png$/.test(img.suggestedFilename()))
+  if (shots) await img.saveAs(join(shots, 'card.png'))
+  await page.click('text=Drill these words'); await page.waitForSelector('.typing-word')
+  const drill = await words(page)
+  check('drill repeats only the slow words', page.url().includes('/practice') && new Set(drill).size <= 5 && drill.length >= 12, drill.join(' '))
+  check('saved custom text is left alone', await page.evaluate(() => JSON.parse(localStorage.getItem('touchtype.test.settings')).customText) === 'my own saved text')
+
+  await ctx.close()
+}
+
+async function timedLessonProgressBackup() {
+  const { ctx, page } = await open()
+  await go(page, '/')
+  await page.click('role=radio[name="15s"]'); await page.waitForSelector('.typing-word')
+  const t0 = Date.now()
+  for (let i = 0; Date.now() - t0 < 17500; i++) { const w = (await words(page))[i] ?? 'the'; await page.keyboard.type(`${w} `, { delay: 45 }) }
+  check('timed test: typing past the bell keeps the results', await page.locator('text=words per minute').count() === 1)
+  check('timed test saved', (await saved(page)).some((s) => s.mode === 'time-15'))
+  await go(page, '/learn/1.1'); await page.click('text=Start lesson'); await page.waitForSelector('.typing-word')
+  await typeRun(page)
+  await page.waitForSelector('text=/Lesson passed|Not passed yet/')
+  check('lesson finishes with a verdict', true)
+  await go(page, '/practice?kind=accuracy')
+  check('practice drill loads', (await words(page)).length >= 20)
+  await go(page, '/no-peek')
+  check('no-peek run explains it needs eye tracking', await page.locator('text=This one needs eye tracking').count() === 1)
+  await go(page, '/analyze')
+  check('progress: calendar, bests and heatmap', await page.locator('text=Practice calendar').count() === 1 && await page.locator('text=Personal bests').count() === 1 && await page.locator('text=as you really type it').count() === 1)
+  if (shots) await page.screenshot({ path: join(shots, 'progress.png'), fullPage: true })
+
+  await go(page, '/setup')
+  const before = (await saved(page)).length
+  const [bk] = await Promise.all([page.waitForEvent('download'), page.click('text=Download backup')])
+  const file = await bk.path()
+  await page.evaluate(() => localStorage.removeItem('touchtype.sessions.v1'))
+  page.on('dialog', (d) => d.accept())
+  await Promise.all([page.waitForEvent('load'), page.setInputFiles('input[type=file]', file)])
+  check('backup restores every run', (await saved(page)).length === before && before >= 1, `${before}`)
+
+  await ctx.close()
+}
+
+async function dailyChallenge() {
+  const titles = new Set()
+  for (let d = 0; d < 7; d++) {
+    const o = await open({ clock: new Date(2027, 0, 4 + d, 12) })
+    await go(o.page, '/daily')
+    const w = await words(o.page)
+    titles.add(await o.page.innerText('main h1'))
+    const typable = w.length >= 15 && w.every((x) => /^[\x21-\x7e]+$/.test(x))
+    check(`weekday ${d + 1}: ${await o.page.innerText('main h1')} (${w.length} words, all typable)`, typable, w.filter((x) => !/^[\x21-\x7e]+$/.test(x)).join(' '))
+    if (d === 4) { await typeRun(o.page, { ms: 65 }); await o.page.waitForSelector('text=cleared today'); check('code day can be typed and cleared', true) }
+    await o.ctx.close()
+  }
+}
+
+async function phoneWidth() {
+  const phone = await open({ width: 390, height: 844, prefs: { theme: 'paper', perf: 'light' } })
+  for (const p of ['/', '/daily', '/no-peek', '/learn', '/learn/2.2', '/learn/fingers', '/practice', '/analyze', '/improve', '/setup']) {
+    await go(phone.page, p); await sleep(250)
+    const o = await phone.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    check(`no sideways scroll on ${p}`, o <= 0, `${o}px`)
+  }
+  await phone.ctx.close()
+}
+
+async function offline() {
+  const off = await open({ sw: 'allow' })
+  await go(off.page, '/')
+  await off.page.evaluate(() => navigator.serviceWorker.ready)
+  await off.page.evaluate(async () => { const c = await caches.open('touchtype-app'); await c.put('/assets/old-build.js', new Response('x')) })
+  await off.page.reload(); await off.page.waitForSelector('.typing-word'); await sleep(8000)
+  await off.ctx.setOffline(true)
+  for (const p of ['/', '/learn', '/practice', '/analyze', '/improve', '/setup', '/daily', '/no-peek']) {
+    await go(off.page, p).then(() => check(`offline: ${p}`, true), (e) => check(`offline: ${p}`, false, e.message.slice(0, 80)))
+  }
+  await off.ctx.close()
+}
+
+try {
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), offline()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
+  check('no requests to other sites', external.size === 0, [...external].join(' '))
+} finally {
+  await browser.close()
+  server.close()
+}
+const failed = results.filter((r) => !r).length
+console.log(`\n${results.length - failed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

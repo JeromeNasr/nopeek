@@ -1,0 +1,75 @@
+// Personal bests per kind of run, and a practice calendar. Pure functions over saved sessions.
+import { dayKey } from './goals.js'
+
+/** Only runs of the same kind are comparable: a 15-second sprint is not a two-minute test. */
+export function runKind(s) {
+  if (s.lesson_id) return `lesson-${s.lesson_id}`
+  const m = s.mode ?? 'unknown'
+  if (m.startsWith('daily-')) return 'daily'
+  return m
+}
+
+export const MIN_BEST_ACCURACY = 90
+
+/** Best speed among earlier runs of the same kind at 90%+ accuracy, or null when there is none. */
+export function previousBest(sessions, kind) {
+  let best = null
+  for (const s of sessions) {
+    if (runKind(s) !== kind || !(s.wpm > 0) || (s.accuracy ?? 0) < MIN_BEST_ACCURACY) continue
+    if (best == null || s.wpm > best) best = s.wpm
+  }
+  return best
+}
+
+const TEST_KINDS = /^(time-\d+|words-\d+|daily)$/
+const kindLabel = (k) => (k === 'daily' ? 'Daily challenge' : k.startsWith('time-') ? `${k.slice(5)} seconds` : `${k.slice(6)} words`)
+const kindOrder = (k) => (k === 'daily' ? 2e6 : k.startsWith('time-') ? Number(k.slice(5)) : 1e6 + Number(k.slice(6)))
+
+/** One row per kind of test: { kind, label, wpm, accuracy, at, runs }. */
+export function personalBests(sessions) {
+  const by = {}
+  for (const s of sessions) {
+    const kind = runKind(s)
+    if (!TEST_KINDS.test(kind)) continue
+    const row = (by[kind] ??= { kind, label: kindLabel(kind), wpm: null, accuracy: null, at: null, runs: 0 })
+    row.runs++
+    if (s.wpm > 0 && (s.accuracy ?? 0) >= MIN_BEST_ACCURACY && (row.wpm == null || s.wpm > row.wpm)) {
+      row.wpm = s.wpm
+      row.accuracy = s.accuracy
+      row.at = s.created_at
+    }
+  }
+  return Object.values(by).filter((r) => r.wpm != null).sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind))
+}
+
+/** Most words typed in a verified no-peek run, or null. */
+export function noPeekBest(sessions) {
+  const words = sessions.filter((s) => s.mode === 'no-peek' && s.tracking?.status === 'measured').map((s) => s.tracking.noPeekWords ?? 0)
+  return words.length ? Math.max(...words) : null
+}
+
+/**
+ * Practice calendar: whole weeks (Monday first) ending with the current week.
+ * @returns {Array<Array<{key:string, runs:number, minutes:number, future:boolean}>>} weeks of 7 days
+ */
+export function practiceCalendar(sessions, { weeks = 20, now = new Date() } = {}) {
+  const by = {}
+  for (const s of sessions) {
+    const d = (by[dayKey(s.created_at)] ??= { runs: 0, seconds: 0 })
+    d.runs++
+    d.seconds += s.duration_seconds ?? 0
+  }
+  const today = dayKey(now)
+  const mondayOffset = (now.getDay() + 6) % 7
+  const out = []
+  for (let w = 0; w < weeks; w++) {
+    const week = []
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset - (weeks - 1 - w) * 7 + d, 12)
+      const key = dayKey(date)
+      week.push({ key, runs: by[key]?.runs ?? 0, minutes: Math.round(((by[key]?.seconds ?? 0) / 60) * 10) / 10, future: key > today })
+    }
+    out.push(week)
+  }
+  return out
+}

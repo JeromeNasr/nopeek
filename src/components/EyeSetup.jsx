@@ -600,7 +600,7 @@ export default function EyeSetup() {
         </div>
 
         {s.calibrated && (
-          <div className="mt-6 grid gap-4 border-t border-zinc-800 pt-5 sm:grid-cols-3">
+          <div className="mt-6 grid gap-4 border-t border-zinc-800 pt-5 sm:grid-cols-[14rem_1fr]">
             <label className="text-sm text-zinc-400">Sensitivity
               <select value={s.settings.sensitivity} onChange={(e) => eye.setSettings({ sensitivity: e.target.value })} className="mt-1.5 block w-full rounded-lg bg-zinc-900 px-3 py-2 text-zinc-200">
                 <option value="strict">Strict – counts quick glances</option>
@@ -608,8 +608,11 @@ export default function EyeSetup() {
                 <option value="relaxed">Relaxed – only longer looks</option>
               </select>
             </label>
-            <label className="flex items-center gap-2.5 text-sm text-zinc-300 sm:pt-6"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={s.settings.hints} onChange={(e) => eye.setSettings({ hints: e.target.checked })} /> “Eyes up” reminder while typing</label>
-            <label className="flex items-center gap-2.5 text-sm text-zinc-300 sm:pt-6"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={s.settings.showPreview} onChange={(e) => eye.setSettings({ showPreview: e.target.checked })} /> Small camera preview</label>
+            <div className="space-y-2.5 sm:pt-6">
+            <label className="flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={s.settings.hints} onChange={(e) => eye.setSettings({ hints: e.target.checked })} /> “Eyes up” reminder while typing</label>
+            <label className="flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={Boolean(s.settings.nudge)} onChange={(e) => { eye.setSettings({ nudge: e.target.checked }); if (e.target.checked) { unlockAudio(); playCue('nudge') } }} /> Soft sound when I look down (you can&apos;t see a reminder while looking at the keys)</label>
+            <label className="flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={s.settings.showPreview} onChange={(e) => eye.setSettings({ showPreview: e.target.checked })} /> Small camera preview</label>
+            </div>
           </div>
         )}
       </section>

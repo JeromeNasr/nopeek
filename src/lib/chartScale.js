@@ -1,7 +1,8 @@
-/** Round a maximum up to a tidy axis value (1, 2, 5 × 10ⁿ). */
+const STEPS = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10]
+
+/** Round a maximum up to a tidy axis value that still halves to a whole number. */
 export function niceMax(v) {
   if (!(v > 0)) return 1
   const p = 10 ** Math.floor(Math.log10(v))
-  const f = v / p
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p
+  return STEPS.find((s) => v / p <= s + 1e-9) * p
 }

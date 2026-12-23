@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { compactOldSessions } from '../src/data/repo.js'
+import { generatePracticeWords } from '../src/training/generator.js'
+import { specFromParams, specToParams } from '../src/training/practiceSpec.js'
+import { noPeekBest, personalBests, practiceCalendar, previousBest, runKind } from '../src/training/records.js'
+
+const run = (o) => ({ mode: 'time-30', wpm: 60, accuracy: 96, created_at: '2026-12-01T12:00:00Z', duration_seconds: 30, ...o })
+
+describe('personal bests', () => {
+  it('compare only runs of the same kind, and ignore inaccurate ones', () => {
+    const s = [run({ mode: 'time-15', wpm: 90 }), run({ wpm: 60 }), run({ wpm: 70 }), run({ wpm: 120, accuracy: 60 }), run({ lesson_id: '1.1', mode: 'lesson', wpm: 20 })]
+    expect(previousBest(s, 'time-30')).toBe(70)
+    expect(previousBest(s, 'time-15')).toBe(90)
+    expect(previousBest(s, 'words-25')).toBeNull()
+    expect(runKind(run({ mode: 'daily-2026-12-22' }))).toBe('daily')
+    expect(runKind(s[4])).toBe('lesson-1.1')
+    expect(personalBests(s).map((r) => [r.label, r.wpm, r.runs])).toEqual([['15 seconds', 90, 1], ['30 seconds', 70, 3]])
+  })
+  it('no-peek best counts only runs where tracking was reliable', () => {
+    const np = (status, noPeekWords) => run({ mode: 'no-peek', tracking: { status, noPeekWords } })
+    expect(noPeekBest([np('measured', 12), np('measured', 31), np('unavailable', 400)])).toBe(31)
+    expect(noPeekBest([])).toBeNull()
+  })
+})
+
+describe('practice calendar', () => {
+  it('has whole Monday-first weeks ending this week, with minutes per day', () => {
+    const now = new Date(2026, 11, 23, 10) // a Wednesday
+    const s = [run({ created_at: new Date(2026, 11, 23, 9).toISOString(), duration_seconds: 60 }), run({ created_at: new Date(2026, 11, 23, 9, 5).toISOString(), duration_seconds: 30 }), run({ created_at: new Date(2026, 11, 14, 9).toISOString() })]
+    const cal = practiceCalendar(s, { weeks: 3, now })
+    expect(cal).toHaveLength(3)
+    expect(cal[2].map((d) => d.key)).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'])
+    expect(cal[2][2]).toEqual({ key: '2026-12-23', runs: 2, minutes: 1.5, future: false })
+    expect(cal[2][3].future).toBe(true)
+    expect(cal[1][0].runs).toBe(1)
+  })
+})
+
+describe('long histories', () => {
+  it('older runs lose the key-by-key detail but keep their result; new ones are untouched', () => {
+    const list = Array.from({ length: 30 }, (_, i) => run({ id: String(i), created_at: new Date(2026, 0, 1 + i).toISOString(), wpm: 40 + i, analysis: { v: 1 }, wpm_history: [1], tracking: { status: 'measured', peekTimes: [1], noPeekWords: 9 } }))
+    const out = compactOldSessions(list, 10)
+    expect(out).toHaveLength(30)
+    expect(out.filter((s) => s.analysis)).toHaveLength(10)
+    expect(out[29]).toBe(list[29])
+    expect(out[0]).toMatchObject({ wpm: 40, analysis: null, tracking: { status: 'measured', noPeekWords: 9 } })
+    expect(out[0].tracking.peekTimes).toBeUndefined()
+    expect(list[0].analysis).toEqual({ v: 1 }) // input not mutated
+  })
+})
+
+describe('drilling exact words', () => {
+  it('survives the URL and repeats only those words, never twice in a row', () => {
+    const spec = specFromParams(new URLSearchParams(specToParams({ kind: 'words', words: ['common', 'system', "don't"] })))
+    expect(spec.words).toEqual(['common', 'system', "don't"])
+    const w = generatePracticeWords(spec, { seed: 'a', count: 40 })
+    expect(new Set(w)).toEqual(new Set(spec.words))
+    expect(w.length).toBe(18)
+    expect(w.some((x, i) => i && x === w[i - 1])).toBe(false)
+  })
+  it('ignores junk in the link', () => {
+    expect(specFromParams(new URLSearchParams('kind=words&words=<img>,ok,1;2')).words).toEqual(['ok'])
+  })
+})
+
+describe('chart axis', () => {
+  it('rounds up to a tidy maximum without wasting half the chart', async () => {
+    const { niceMax } = await import('../src/lib/chartScale.js')
+    expect([85, 100, 101, 145, 246, 0].map(niceMax)).toEqual([100, 100, 120, 160, 300, 1])
+  })
+})

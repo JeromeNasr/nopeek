@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../components/ui.jsx'
 import { useTraining } from '../data/trainingContext.js'
 import { generatePracticeWords } from '../training/generator.js'
 import { FINGERS, FINGER_OF_CODE, FINGER_ORDER } from '../training/keyboard.js'
 import { specFromParams, specToParams } from '../training/practiceSpec.js'
+import { noPeekBest } from '../training/records.js'
 
 const GENERIC = [
   { kind: 'accuracy', title: 'Accuracy', desc: 'Common words, typed slowly and cleanly.' },
@@ -53,12 +54,21 @@ export default function Practice() {
   if (spec) return <Runner key={params.toString()} spec={spec} />
   if (loading) return <div className="mx-auto max-w-5xl px-6 py-10"><Spinner /></div>
 
+  const npBest = noPeekBest(sessions)
   const personalised = rec.recs.filter((r) => r.action?.type === 'practice')
   const start = (s) => setParams(specToParams(s))
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
       <PageHeader title="Practice" subtitle="Short drills built from your own mistakes, rhythm and eye-tracking data." />
+
+      <Link to="/no-peek" className="card card-hover mb-10 flex flex-wrap items-center justify-between gap-3 p-5">
+        <span>
+          <span className="block font-serif text-xl text-white">No-peek run</span>
+          <span className="mt-0.5 block text-sm text-zinc-400">Type until you look at your keyboard. {npBest != null ? `Your best is ${npBest} word${npBest === 1 ? '' : 's'}.` : 'How far can you get? Uses your webcam, on this device only.'}</span>
+        </span>
+        <span aria-hidden="true" className="text-zinc-500">→</span>
+      </Link>
 
       <h2 className="mb-3 text-lg font-semibold text-white">For you</h2>
       {personalised.length === 0 ? (
