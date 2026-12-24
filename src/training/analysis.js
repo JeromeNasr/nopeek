@@ -206,6 +206,26 @@ export function aggregateAnalyses(list) {
   return agg
 }
 
+/** "1.6× slower than your usual pair, 3 of 24 wrong", naming only what is actually worse than usual. */
+export function pairNote(b) {
+  return [
+    b.slowRatio >= 1.2 ? `${b.slowRatio.toFixed(1)}× slower than your usual pair` : null,
+    b.err ? `${b.err} of ${b.n} wrong` : null,
+    b.sameFinger ? 'same finger twice' : null,
+  ].filter(Boolean).join(', ')
+}
+
+/** Share of key presses that overlapped the one before, over several runs; null without data. */
+export function rolloverShare(analyses) {
+  let n = 0
+  let over = 0
+  for (const a of analyses) {
+    n += a?.rollover?.n ?? 0
+    over += a?.rollover?.over ?? 0
+  }
+  return n > 0 ? over / n : null
+}
+
 // ---- geometry: are two physical keys neighbours? ----------------------------
 
 const GRID = {}

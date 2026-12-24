@@ -38,6 +38,7 @@ function Runner({ spec }) {
       <SessionRunner
         makeRun={makeRun}
         meta={{ mode: 'practice', modeKey: `practice-${spec.kind}`, practiceKind: spec.kind, title: 'Practice results' }}
+        nextLabel="Go again"
         showKeyboard={spec.kind === 'keys' || spec.kind === 'finger'}
         metronome={spec.kind === 'rhythm'}
       />
@@ -56,6 +57,7 @@ export default function Practice() {
 
   const npBest = noPeekBest(sessions)
   const personalised = rec.recs.filter((r) => r.action?.type === 'practice')
+  const top = personalised.slice(0, 2) // the rest is on the Coach page
   const start = (s) => setParams(specToParams(s))
 
   return (
@@ -70,7 +72,10 @@ export default function Practice() {
         <span aria-hidden="true" className="text-zinc-500">→</span>
       </Link>
 
-      <h2 className="mb-3 text-lg font-semibold text-white">For you</h2>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold text-white">For you</h2>
+        {personalised.length > top.length && <Link className="text-sm text-zinc-400 underline hover:text-zinc-200" to="/improve">{personalised.length - top.length} more from your coach</Link>}
+      </div>
       {personalised.length === 0 ? (
         <EmptyState title={sessions.length ? 'No clear weakness found yet' : 'Nothing personalised yet'}>
           {sessions.length
@@ -79,7 +84,7 @@ export default function Practice() {
         </EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
-          {personalised.map((r) => (
+          {top.map((r) => (
             <li key={r.id}>
               <Card className="flex h-full flex-col">
                 <div className="flex items-start justify-between gap-2">
@@ -123,7 +128,7 @@ export default function Practice() {
           <p className="mt-1 text-sm text-zinc-500">Words that lean on one finger's keys.</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {FINGER_ORDER.filter((f) => f !== 'lt' && f !== 'rt').map((f) => (
-              <Button key={f} variant="secondary" size="sm" onClick={() => start({ kind: 'finger', fingerCodes: Object.keys(FINGER_OF_CODE).filter((c) => profileFingerOfCode(profile, c) === f), label: `${FINGERS[f].label} drill` })}>{FINGERS[f].short}</Button>
+              <Button key={f} variant="secondary" size="sm" onClick={() => start({ kind: 'finger', fingerCodes: Object.keys(FINGER_OF_CODE).filter((c) => profileFingerOfCode(profile, c) === f), label: `${FINGERS[f].label} drill` })}>{FINGERS[f].label}</Button>
             ))}
           </div>
         </Card>

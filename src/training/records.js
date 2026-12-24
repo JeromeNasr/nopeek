@@ -23,6 +23,15 @@ export function previousBest(sessions, kind) {
 
 const TEST_KINDS = /^(time-\d+|words-\d+|daily)$/
 const kindLabel = (k) => (k === 'daily' ? 'Daily challenge' : k.startsWith('time-') ? `${k.slice(5)} seconds` : `${k.slice(6)} words`)
+/** A short name for any saved run, as shown in lists. */
+export function runLabel(s) {
+  if (s.lesson_id) return `Lesson ${s.lesson_id}`
+  if (s.practice_kind) return `Practice · ${PRACTICE_LABEL[s.practice_kind] ?? s.practice_kind}`
+  if (s.mode === 'no-peek') return `No-peek · ${s.tracking?.noPeekWords ?? '?'} words`
+  const kind = runKind(s)
+  return TEST_KINDS.test(kind) ? kindLabel(kind) : kind === 'custom' ? 'Your own text' : kind
+}
+const PRACTICE_LABEL = { keys: 'chosen keys', finger: 'one finger', bigrams: 'letter pairs', words: 'slow words', shift: 'capitals', visual: 'eyes up' }
 const kindOrder = (k) => (k === 'daily' ? 2e6 : k.startsWith('time-') ? Number(k.slice(5)) : 1e6 + Number(k.slice(6)))
 
 /** One row per kind of test: { kind, label, wpm, accuracy, at, runs }. */

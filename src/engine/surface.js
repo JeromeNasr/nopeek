@@ -52,6 +52,8 @@ export class TypingSurface {
 
   _measure() {
     this.lineH = parseFloat(getComputedStyle(this.viewport).lineHeight) || 44
+    // with three lines the finished one stays in view; with two, the next line matters more
+    this.linesAbove = Math.round(this.viewport.clientHeight / this.lineH) >= 3 ? 1 : 0
   }
 
   _ensureWords() {
@@ -152,7 +154,7 @@ export class TypingSurface {
       y = el.offsetTop + (k ? k.offsetTop : 0)
     }
     const line = Math.round(y / this.lineH)
-    const scroll = Math.max(0, line - 1) * this.lineH
+    const scroll = Math.max(0, line - this.linesAbove) * this.lineH
     if (scroll !== this.scroll) {
       this.scroll = scroll
       this.wordsEl.style.transform = `translate3d(0, ${-scroll}px, 0)`

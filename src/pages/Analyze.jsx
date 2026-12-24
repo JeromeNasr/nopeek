@@ -10,10 +10,11 @@ import { describeEye } from '../eye/describe.js'
 import { useTraining } from '../data/trainingContext.js'
 import { useEye } from '../eye/useEye.js'
 import { mean, median } from '../engine/stats.js'
+import { rolloverShare } from '../training/analysis.js'
 import { narrative, summarizeHistory } from '../training/dashboard.js'
 import { FINGERS, FINGER_ORDER, codeLabel } from '../training/keyboard.js'
 import { LESSON_BY_ID } from '../training/lessons.js'
-import { noPeekBest, personalBests } from '../training/records.js'
+import { noPeekBest, personalBests, runLabel } from '../training/records.js'
 
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -83,7 +84,7 @@ export default function Analyze() {
       medianMs: median(rs.map((r) => r.medianMs)),
       keyConsistency: mean(rs.map((r) => r.keyConsistency).filter((v) => v != null)),
       pauses: mean(rs.map((r) => r.longPauses ?? 0)),
-      burstiness: mean(rs.map((r) => r.burstiness).filter((v) => v != null)),
+      rollover: rolloverShare(sessions.slice(-15).map((s) => s.analysis)),
     }
   }, [sessions])
 
@@ -174,7 +175,7 @@ export default function Analyze() {
 
       {hasKeyData && <KeyHeatmap agg={rec.agg} profile={profile} />}
 
-      <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">
+      <div className="mt-8 gap-4 lg:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
         <Card>
           <h2 className="text-lg font-semibold text-white">Problem keys</h2>
           <p className="mb-3 mt-1 text-sm text-zinc-400">Keys with an error rate clearly above your own average.</p>
@@ -201,7 +202,7 @@ export default function Analyze() {
           <p className="mb-3 mt-1 text-sm text-zinc-400">Letter pairs that are slow or error-prone for you.</p>
           {!hasKeyData ? <p className="text-sm text-zinc-500">Not enough data yet.</p> : (
             <Table head={['Pair', 'Seen', 'Errors', 'Speed']} empty="No pair stands out."
-              rows={w.bigrams.slice(0, 8).map((b) => [`${b.gram}${b.sameFinger ? ' · same finger' : ''}`, b.n, `${b.err}`, b.slowRatio ? `${b.slowRatio.toFixed(1)}× slower` : '—'])} />
+              rows={w.bigrams.slice(0, 8).map((b) => [`${b.gram}${b.sameFinger ? ' · same finger' : ''}`, b.n, `${b.err}`, b.slowRatio >= 1.2 ? `${b.slowRatio.toFixed(1)}× slower` : 'usual'])} />
           )}
           {hasKeyData && w.confusions.length > 0 && (
             <div className="mt-4"><h3 className="mb-2 text-sm font-medium text-zinc-300">Frequent mix-ups</h3>
@@ -217,9 +218,10 @@ export default function Analyze() {
               <div><dt className="text-zinc-500">Typical gap</dt><dd className="text-xl tabular-nums text-white">{Math.round(rhythm.medianMs)} ms</dd></div>
               <div><dt className="text-zinc-500">Rhythm score</dt><dd className="text-xl tabular-nums text-white">{Math.round(rhythm.keyConsistency)}/100</dd></div>
               <div><dt className="text-zinc-500">Long pauses / run</dt><dd className="text-xl tabular-nums text-white">{r1(rhythm.pauses)}</dd></div>
-              <div><dt className="text-zinc-500">Burstiness</dt><dd className="text-xl tabular-nums text-white">{!rhythm.burstiness ? '–' : `${r1(rhythm.burstiness)}×`}</dd></div>
+              <div><dt className="text-zinc-500">Rollover</dt><dd className="text-xl tabular-nums text-white">{rhythm.rollover == null ? '–' : `${Math.round(rhythm.rollover * 100)}%`}</dd></div>
             </dl>
           )}
+          <p className="mt-4 text-xs text-zinc-500">Rollover is how often you press a key before the last one is back up. In <a className="underline" href="https://userinterfaces.aalto.fi/136Mkeystrokes/" target="_blank" rel="noreferrer">a study of 136 million keystrokes</a> the fastest typists did it for 40–70% of their keys.</p>
         </Card>
       </div>
 
@@ -231,6 +233,7 @@ export default function Analyze() {
           </div>
           <div className="text-right text-sm"><p className="text-zinc-300">{eyeNow.text}</p><Link to="/setup" className="text-xs text-emerald-400 underline">Calibration &amp; settings</Link></div>
         </div>
+        {e.measuredSessions === 0 ? <p className="mt-4 text-sm text-zinc-500">No measured runs yet. Turn eye tracking on in Settings and your looks at the keyboard show up here.</p> : <>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
           <Stat label="Discipline" value={e.avgDiscipline == null ? null : r1(e.avgDiscipline)} unit="%" hint="tracked time on screen" />
           <Stat label="Keyboard looks / min" value={e.avgPeeksPerMin == null ? null : r1(e.avgPeeksPerMin)} />
@@ -254,6 +257,7 @@ export default function Analyze() {
             </div>
           )}
         </div>
+        </>}
         {e.status.unknown > 0 && <p className="mt-3 text-xs text-zinc-500">{e.status.unknown} older session{e.status.unknown === 1 ? '' : 's'} (recorded before TouchType stored tracking status) are not included in any eye figures, because earlier versions saved 100% when no tracking happened.</p>}
       </Card>
 
@@ -279,7 +283,7 @@ export default function Analyze() {
                 return (
                   <tr key={s.id} className="text-zinc-300">
                     <td className="whitespace-nowrap px-5 py-3">{fmtDateTime(s.created_at)}</td>
-                    <td className="px-5 py-3 text-zinc-400">{s.lesson_id ? `Lesson ${s.lesson_id}` : s.practice_kind ? `Practice · ${s.practice_kind}` : s.mode?.startsWith('daily-') ? 'Daily challenge' : s.mode === 'no-peek' ? `No-peek · ${s.tracking?.noPeekWords ?? '?'} words` : s.mode}</td>
+                    <td className="px-5 py-3 text-zinc-400">{runLabel(s)}</td>
                     <td className="px-5 py-3 tabular-nums">{Math.round(s.wpm)}</td>
                     <td className="px-5 py-3 tabular-nums">{r1(s.accuracy)}%</td>
                     <td className="px-5 py-3 tabular-nums">{s.consistency == null ? '—' : Math.round(s.consistency)}</td>

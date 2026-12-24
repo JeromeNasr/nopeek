@@ -3,6 +3,7 @@
 // enough data are reported as such rather than guessed.
 
 import { mean } from '../engine/stats.js'
+import { pairNote } from './analysis.js'
 import { codeLabel, FINGERS } from './keyboard.js'
 import { currentStreak, dayKey } from './goals.js'
 import { MIN_BEST_ACCURACY } from './records.js'
@@ -100,7 +101,7 @@ export function narrative(summary, rec, profile) {
   if (w?.enoughData) {
     for (const k of w.keys.slice(0, 3)) bad.push({ text: `Key ${codeLabel(layout, k.code)}`, evidence: `${Math.round(k.rate * 100)}% errors over ${k.n} presses (${FINGERS[k.finger]?.label ?? 'unassigned'})` })
     for (const f of w.fingers.slice(0, 1)) bad.push({ text: `Keys under your ${FINGERS[f.finger].label.toLowerCase()}`, evidence: `${Math.round(f.rate * 100)}% errors over ${f.n} presses` })
-    for (const b of w.bigrams.slice(0, 2)) bad.push({ text: `Transition "${b.gram}"`, evidence: b.slowRatio ? `${b.slowRatio.toFixed(1)}× slower than your median pair` : `${b.err}/${b.n} errors` })
+    for (const b of w.bigrams.slice(0, 2)) bad.push({ text: `Letter pair "${b.gram}"`, evidence: pairNote(b) })
   }
 
   if (summary.trend) {

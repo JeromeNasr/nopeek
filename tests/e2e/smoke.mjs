@@ -192,6 +192,32 @@ async function race() {
   await a.ctx.close(); await b.ctx.close()
 }
 
+/** A beginner's first lesson on a 768-pixel-high laptop, typed with overlapping keys. */
+async function firstLesson() {
+  const { ctx, page } = await open({ width: 1366, height: 650 })
+  await go(page, '/learn/1.1'); await sleep(300)
+  check('a lesson opens at its instructions, ready to start', await page.evaluate(() => scrollY === 0 && document.activeElement.textContent === 'Start lesson'))
+  await page.keyboard.press('Enter'); await page.waitForSelector('.kb')
+  const kb = await page.evaluate(() => ({ bottom: document.querySelector('.kb').getBoundingClientRect().bottom, top: scrollY }))
+  check('the text and the whole keyboard fit a laptop screen', kb.bottom <= 650 && kb.top === 0, JSON.stringify(kb))
+  const keys = [...(await words(page)).join(' ')]
+  let down = null
+  for (const k of keys) { // press the next key, then let go of the last one
+    if (k === down) { await page.keyboard.up(down); down = null }
+    await page.keyboard.down(k); await sleep(25)
+    if (down) await page.keyboard.up(down)
+    down = k; await sleep(20)
+  }
+  await page.keyboard.up(down).catch(() => {})
+  await page.waitForSelector('text=Lesson passed'); await sleep(300)
+  check('after a passed lesson the next one is the main button', await page.evaluate(() => /^Next lesson: 1.2$/.test(document.activeElement.textContent)))
+  const roll = (await saved(page))[0].analysis.rollover
+  check('overlapping key presses are measured as rollover', roll.over / roll.n > 0.8, JSON.stringify(roll))
+  await sleep(800); await page.keyboard.press('Enter'); await page.waitForSelector('text=/1.2 ·/')
+  check('Enter goes on to the next lesson', true)
+  await ctx.close()
+}
+
 /** Eye tracking start and stop, with Chromium's built-in fake camera (no face in it). */
 async function camera() {
   const cam = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
@@ -265,7 +291,7 @@ async function offline() {
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), firstLesson(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

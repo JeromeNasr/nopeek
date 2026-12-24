@@ -8,10 +8,12 @@ import { mergeLayoutObservations, newId, saveSession } from '../data/repo.js'
 import { useTraining } from '../data/trainingContext.js'
 import { FIELD_REST, diffField } from '../engine/fieldInput.js'
 import { normalizeTypography } from '../engine/textSources.js'
+import { RolloverMeter } from '../engine/rollover.js'
 import { TypingEngine } from '../engine/typingEngine.js'
 import { STATE } from '../eye/classifier.js'
 import { eye } from '../eye/session.js'
 import { useEyeCamera, useEyeValue } from '../eye/useEye.js'
+import { cx } from '../lib/cx.js'
 import { isTouchOnly } from '../lib/device.js'
 import { usePrefs } from '../lib/prefs.js'
 import { playCue, playKey, playTick } from '../lib/sound.js'
@@ -92,10 +94,6 @@ function EyeErrorNotice() {
   return <Notice tone="warn" className="mt-6" title="Eye tracking is unavailable">{message} You can keep typing – this run just won&apos;t measure keyboard-looking. <button type="button" className="font-medium text-zinc-100 underline underline-offset-4" onClick={() => eye.start().catch(() => {})}>Try again</button></Notice>
 }
 
-/**
- * On-screen keyboard with the next key highlighted. Updated imperatively (class toggles on
- * existing key elements) so showing a hint costs no React render.
- */
 /** Runs `fn` once the screen has been updated, or at once if the page is being closed. */
 function afterPaint(fn) {
   let done = false
@@ -109,6 +107,10 @@ function afterPaint(fn) {
   setTimeout(run, 80)
 }
 
+/**
+ * On-screen keyboard with the next key highlighted. Updated imperatively (class toggles on
+ * existing key elements) so showing a hint costs no React render.
+ */
 const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref) {
   const box = useRef(null)
   const text = useRef(null)
@@ -171,10 +173,11 @@ const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref)
  * @param {(attempt:number)=>{words:string[], timeLimitMs?:number, supplier?:Function}} props.makeRun  builds a run; called again on restart
  * @param {boolean} [props.endOnPeek]  end the run at the first look at the keyboard (needs calibrated tracking)
  * @param {{wpm:number, label:string}} [props.rival]  someone else's pace to show as the second caret
+ * @param {(shown:object)=>({label:string,to:string}|null)} [props.advance]  a better next step than repeating the run (e.g. the next lesson)
  * @param {string} [props.nextLabel]  the button that starts the next run
  * @param {object} props.meta  { mode, modeKey?, lessonId?, practiceKind?, title? }
  */
-export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboard = false, guideMode = null, metronome = false, Actions = null, actionsProps = null, endOnPeek = false, rival = null, nextLabel = 'Next test' }) {
+export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboard = false, guideMode = null, metronome = false, Actions = null, actionsProps = null, endOnPeek = false, rival = null, nextLabel = 'Next test', advance = null }) {
   const { profile, sessions, refresh } = useTraining()
   const prefs = usePrefs()
   useEyeCamera(true)
@@ -188,6 +191,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const guideRef = useRef(null)
   const hesitateTimer = useRef(null)
   const obs = useRef({ pairs: {}, iso: false })
+  const [rollover] = useState(() => new RolloverMeter())
   const composing = useRef(false)
   const deadKey = useRef(false)
   const field = useRef(FIELD_REST) // what the hidden text field held after the last edit we handled
@@ -209,7 +213,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   useEffect(() => {
     if (!shownId) return
     // Enter starts the next run, but the page stays at the top, where the score is
-    nextRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    nextRef.current?.querySelector('a, button')?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }, [shownId])
 
@@ -225,16 +229,17 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
 
   useEffect(() => {
     // phones only open their keyboard for a tap, so there the text waits with "Tap here to type"
-    if (!isTouchOnly()) inputRef.current?.focus()
+    if (!isTouchOnly()) inputRef.current?.focus({ preventScroll: true })
+    rollover.reset()
     if (guide === 'always') guideRef.current?.show(engine)
-  }, [engine, guide])
+  }, [engine, guide, rollover])
 
   const restart = useCallback(() => {
     clearFocusMode()
     clearTimeout(hesitateTimer.current)
     setAttempt((a) => a + 1)
     eye.endSession()
-    requestAnimationFrame(() => inputRef.current?.focus())
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
   }, [])
 
   const ensureEye = useCallback((t) => {
@@ -257,6 +262,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     const summary = engine.summary()
     const analysis = analyzeKeystrokes(engine.log, profile)
     if (tracking.status === 'measured' || tracking.status === 'partial') analysis.peek = attributePeeks(engine.log, tracking.peekTimes, profile)
+    const roll = rollover.result()
+    if (roll) analysis.rollover = roll
     const keystrokes = summary.correctKeys + summary.incorrectKeys
     const check = lesson ? evaluateRun(lesson, summary) : null
     const mistakes = Object.entries(analysis.keys)
@@ -275,7 +282,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     setOutcome({
       runId,
       previousBest: previousBest(sessions, runKind({ mode, lesson_id: meta.lessonId })),
-      engine, result: { ...summary, tracking }, check, mistakes, peekCodes, slow: slowestWords(engine.log, engine.words.slice(0, engine.wi + 1)),
+      engine, result: { ...summary, tracking, rollover: roll }, check, mistakes, peekCodes, slow: slowestWords(engine.log, engine.words.slice(0, engine.wi + 1)),
       saveStatus: tooShort ? 'Too short to record – runs need at least 5 seconds to count toward your stats.'
         : leftIt ? `Not recorded: nothing was typed for ${Math.round(away / 1000)} seconds of this run, so it would skew your stats.`
         : 'Saving…',
@@ -318,7 +325,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       setOutcome((o) => (o && o.engine === engine ? { ...o, saveStatus } : o))
       refresh()
     }))
-  }, [engine, lesson, meta, profile, refresh, sessions, endOnPeek])
+  }, [engine, lesson, meta, profile, refresh, sessions, endOnPeek, rollover])
 
   /** After every engine mutation. No React state is touched unless the test just ended. */
   const settle = useCallback((changed) => {
@@ -389,6 +396,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     e.preventDefault()
     handled.current = true
     if (!engine.started) ensureEye(t)
+    rollover.down(e.code, t)
     if (e.key !== ' ' && e.code) {
       const k = `${e.code}|${e.key}`
       obs.current.pairs[k] = (obs.current.pairs[k] ?? 0) + 1
@@ -398,7 +406,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     for (const ch of normalizeTypography(e.key)) if (engine.insertChar(ch, { t, code: e.code })) changed = true
     if (changed && prefs.sound !== 'off') playKey(prefs.sound, engine.log[engine.log.length - 1]?.ok !== false)
     settle(changed)
-  }, [engine, restart, settle, ensureEye, prefs.sound])
+  }, [engine, restart, settle, ensureEye, prefs.sound, rollover])
 
   // Virtual keyboards / IME: keydown reports no usable key, so take text from input events.
   const insertText = useCallback((text) => {
@@ -494,11 +502,12 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
         e.preventDefault()
       }
     }
+    const onward = advance?.(shown) ?? null
     return (
       <div onKeyDownCapture={onKeyDownCapture} onClickCapture={onClickCapture}>
       <Results
         title={meta.title ?? 'Results'}
-        headline={meta.headline?.(shown.result) ?? null}
+        headline={meta.headline?.(shown.result, shown.check) ?? null}
         previousBest={shown.previousBest}
         result={shown.result}
         lessonCheck={shown.check}
@@ -511,7 +520,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
         saveStatus={shown.saveStatus}
         actions={
           <>
-            <span ref={nextRef}><Button onClick={restart}>{nextLabel}</Button></span>
+            <span ref={nextRef}>{onward ? <Button to={onward.to}>{onward.label}</Button> : <Button onClick={restart}>{nextLabel}</Button>}</span>
+            {onward && <Button variant="secondary" onClick={restart}>{nextLabel}</Button>}
             {Actions && <Actions {...actionsProps} result={shown.result} check={shown.check} />}
           </>
         }
@@ -521,7 +531,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
+    <div className={cx('mx-auto w-full max-w-4xl', guide !== 'off' && 'with-kb')}>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
         <LiveHud engine={engine} timeLimitMs={run.timeLimitMs} totalWords={totalWords} endless={run.endless} />
         <div className="flex flex-col items-end gap-1">
@@ -541,7 +551,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           className="absolute left-0 top-0 h-px w-px text-base opacity-0"
           autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false}
           onKeyDown={onKeyDown}
-          onKeyUp={(e) => { if (e.key === 'CapsLock') setCaps(e.getModifierState('CapsLock')) }}
+          onKeyUp={(e) => { rollover.up(e.code); if (e.key === 'CapsLock') setCaps(e.getModifierState('CapsLock')) }}
           onPaste={(e) => e.preventDefault()}
           onDrop={(e) => e.preventDefault()}
           onInput={onInput}
@@ -549,7 +559,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           enterKeyHint="done"
           onCompositionEnd={onCompositionEnd}
           onFocus={(e) => { setFocused(true); if (!composing.current) restField(e.currentTarget) }}
-          onBlur={() => setFocused(false)}
+          onBlur={() => { rollover.releaseAll(); setFocused(false) }}
         />
         {caps && <p role="status" className="absolute -top-7 left-0 text-xs font-medium text-[color:var(--warn)]">Caps Lock is on</p>}
         <TypingArea ref={surfaceRef} engine={engine} focused={focused} onFocusRequest={() => {
@@ -560,6 +570,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
         }} ghostWpm={ghostWpm} ghostLabel={rival ? rival.label : prefs.ghost === 'best' ? 'your best' : 'your average'} />
       </div>
 
+      {guide !== 'off' && <KeyGuide ref={guideRef} profile={profile} highlight={lesson?.keys ?? null} mode={guide} />}
+
       <div className="chrome mt-8 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-500">
         <span className="max-sm:pointer-coarse:hidden"><kbd>esc</kbd> restarts · <kbd>ctrl</kbd> <kbd>⌫</kbd> deletes a word</span>
         <span className="flex items-center gap-1">
@@ -567,8 +579,6 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           <Button variant="ghost" size="sm" onClick={restart}>Restart</Button>
         </span>
       </div>
-
-      {guide !== 'off' && <KeyGuide ref={guideRef} profile={profile} highlight={lesson?.keys ?? null} mode={guide} />}
 
       <EyeErrorNotice />
     </div>

@@ -226,3 +226,17 @@ Not verified: Safari itself, real webcams, phones, real low-end laptops.
   calibration "Good", check passed.
 
 Not verified: real phones (Android typing was simulated in Chromium; iPhone not tested).
+
+## 25. A first lesson on a small laptop, honest wording, rollover
+Found by walking through the app as a new user at 1366x650 (a 768-pixel laptop minus the browser's own bars).
+* Lessons opened scrolled down to the start button and then ran with the numbers off screen or the on-screen keyboard cut off at the
+  home row. They now open at the instructions, and text and keyboard fit the window together (two lines of text, smaller keys).
+* After a passed lesson the main button (and Enter) goes to the next lesson; it used to be "Next test".
+* The coach and Progress called letter pairs "0.8x slower", which is faster. A pair is now called slower only from 1.2x.
+* The coach no longer sends someone who averages 60+ WPM and never opened a lesson to the home-row lesson.
+* Progress: plain names for runs, no holes in the layout, no empty eye-tracking tables. Practice shows the top two suggestions and
+  links to the coach for the rest.
+* **Rollover** (`engine/rollover.js`): the share of keys pressed before the previous one is released, on the results and Progress
+  pages. Reference: Dhakal, Feit, Kristensson and Oulasvirta, "Observations on Typing from 136 Million Keystrokes", CHI 2018, where the
+  fastest typists did this for 40-70% of key presses. That is a correlation; the app does not claim that training it makes you faster.
+  Not available for on-screen keyboards, and older runs have none.

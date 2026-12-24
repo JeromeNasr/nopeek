@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Keyboard, { FingerLegend } from '../components/Keyboard.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
@@ -81,13 +81,8 @@ export default function Learn() {
   )
 }
 
-function LessonActions({ check, nextId }) {
-  return (
-    <>
-      {check?.passed && nextId && <Button variant="secondary" to={`/learn/${nextId}`}>Next lesson ({nextId})</Button>}
-      <Button variant="ghost" to="/learn">All lessons</Button>
-    </>
-  )
+function LessonActions() {
+  return <Button variant="ghost" to="/learn">All lessons</Button>
 }
 
 export function LessonPage() {
@@ -116,10 +111,22 @@ function LessonInner({ id }) {
     [lesson, profile.layout, visitSeed],
   )
 
+  const nextId = LESSON_BY_ID[Object.keys(LESSON_BY_ID)[Object.keys(LESSON_BY_ID).indexOf(id) + 1]]?.id
+  const advance = useCallback((shown) => (shown.check?.passed && nextId ? { label: `Next lesson: ${nextId}`, to: `/learn/${nextId}` } : null), [nextId])
+  const meta = useMemo(() => ({
+    mode: 'lesson', modeKey: `lesson-${id}`, lessonId: id, title: `Lesson ${id}`,
+    headline: (r, check) => (check?.passed ? 'Lesson passed' : 'Almost. Try it once more'),
+  }), [id])
+  // the start button has the focus (Enter starts), without scrolling past the instructions
+  const startRef = useRef(null)
+  useEffect(() => {
+    if (started) window.scrollTo(0, 0)
+    else startRef.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [started])
+
   if (!lesson) {
     return <div className="mx-auto max-w-3xl px-6 py-16"><EmptyState title="Lesson not found" action={<Button to="/learn">Back to Learn</Button>} /></div>
   }
-  const nextId = LESSON_BY_ID[Object.keys(LESSON_BY_ID)[Object.keys(LESSON_BY_ID).indexOf(id) + 1]]?.id
   const p = progress.byLesson[id]
 
   return (
@@ -127,7 +134,9 @@ function LessonInner({ id }) {
       <nav aria-label="Breadcrumb" className="mb-4 text-sm text-zinc-500"><Link className="hover:text-zinc-300" to="/learn">Learn</Link> / Lesson {lesson.id}</nav>
       {!started ? (
         <>
-          <PageHeader title={`${lesson.id} · ${lesson.title}`} subtitle={lesson.summary} />
+          <PageHeader title={`${lesson.id} · ${lesson.title}`} subtitle={lesson.summary}>
+            <span ref={startRef}><Button onClick={() => setStarted(true)}>Start lesson</Button></span>
+          </PageHeader>
           <Card className="mb-6">
             <h2 className="text-sm font-semibold  text-zinc-500">How to do it</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-zinc-300">{lesson.teach.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -150,7 +159,7 @@ function LessonInner({ id }) {
             </ul>
             {p?.attempts > 0 && <p className="mt-2 text-xs text-zinc-500">{p.attempts} previous attempt{p.attempts === 1 ? '' : 's'} · best {Math.round(p.bestWpm)} WPM at {Math.round(p.bestAccuracy)}%</p>}
           </Card>
-          <Button onClick={() => setStarted(true)} autoFocus>Start lesson</Button>
+          <Button variant="secondary" onClick={() => setStarted(true)}>Start lesson</Button>
         </>
       ) : (
         <SessionRunner
@@ -158,9 +167,10 @@ function LessonInner({ id }) {
           lesson={lesson}
           showKeyboard={lesson.showKeyboard}
           guideMode={lesson.showKeyboard ? (lesson.stage <= 1 ? 'always' : 'smart') : 'off'}
-          meta={{ mode: 'lesson', modeKey: `lesson-${lesson.id}`, lessonId: lesson.id, title: `Lesson ${lesson.id}` }}
+          meta={meta}
           Actions={LessonActions}
-          actionsProps={{ nextId }}
+          advance={advance}
+          nextLabel="Try again"
         />
       )}
     </div>

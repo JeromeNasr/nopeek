@@ -172,18 +172,9 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
         {saveStatus && <span className="ml-auto text-xs text-zinc-500">{saveStatus}</span>}
       </div>
 
-      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 md:grid-cols-6">
-        <Stat label="raw" value={Math.round(r.rawWpm)} />
-        <Stat label="consistency" value={r.consistency == null ? null : Math.round(r.consistency)} unit="%" />
-        <Stat label="rhythm" value={r.keyConsistency == null ? null : Math.round(r.keyConsistency)} unit="%" />
-        <Stat label="characters" value={`${r.chars.correctWord}/${r.chars.incorrect}/${r.chars.extra}/${r.chars.missed}`} hint="correct / wrong / extra / missed" />
-        <Stat label="corrections" value={r.backspaces} />
-        <Stat label="time" value={Math.round(r.durationMs / 100) / 10} unit="s" decimals={1} />
-      </dl>
-
       {lessonCheck && (
         <div className="mt-10">
-          <SectionTitle>{lessonCheck.passed ? 'Lesson passed' : 'Not passed yet'}</SectionTitle>
+          <SectionTitle>What this lesson asks for</SectionTitle>
           <ul className="space-y-1.5 text-sm">
             {lessonCheck.checks.map((c) => (
               <li key={c.id} className="flex items-baseline justify-between gap-3">
@@ -197,6 +188,15 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
           </ul>
         </div>
       )}
+
+      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 md:grid-cols-6">
+        <Stat label="raw" value={Math.round(r.rawWpm)} />
+        <Stat label="consistency" value={r.consistency == null ? null : Math.round(r.consistency)} unit="%" />
+        <Stat label="rollover" value={r.rollover ? Math.round((r.rollover.over / r.rollover.n) * 100) : null} unit="%" hint="keys pressed before the last one was up" />
+        <Stat label="characters" value={`${r.chars.correctWord}/${r.chars.incorrect}/${r.chars.extra}/${r.chars.missed}`} hint="correct / wrong / extra / missed" />
+        <Stat label="corrections" value={r.backspaces} />
+        <Stat label="time" value={Math.round(r.durationMs / 100) / 10} unit="s" decimals={1} />
+      </dl>
 
       {(mistakeCodes?.length > 0 || peekCodes?.length > 0) && (
         <div className="mt-10 grid gap-8 sm:grid-cols-2">

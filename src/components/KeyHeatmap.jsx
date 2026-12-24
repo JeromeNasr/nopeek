@@ -29,7 +29,7 @@ export default function KeyHeatmap({ agg, profile }) {
           <span>fine</span>
           <span className="h-2 w-28 rounded-full" style={{ background: 'linear-gradient(90deg, var(--n-700), color-mix(in oklab, var(--bad) 90%, var(--n-700)))' }} />
           <span>trouble</span>
-          <span className="ml-3">Darker, unlit keys have too few presses to judge.</span>
+          <span className="ml-3">Keys without colour have too few presses to judge.</span>
         </p>
       )}
     </Card>

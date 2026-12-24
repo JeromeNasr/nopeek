@@ -3,7 +3,7 @@
 // it is based on, and categories with too little data say so instead.
 
 import { mean } from '../engine/stats.js'
-import { aggregateAnalyses, detectWeaknesses, peekTriggers, weaknessTrend } from './analysis.js'
+import { aggregateAnalyses, detectWeaknesses, pairNote, peekTriggers, rolloverShare, weaknessTrend } from './analysis.js'
 import { FINGERS, codeLabel, codeToChar, profileFingerOfCode } from './keyboard.js'
 import { LESSON_BY_ID, computeProgress } from './lessons.js'
 
@@ -43,6 +43,8 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   const totalKeys = recent.reduce((s, x) => s + (x.keystrokes ?? 0), 0)
   const totalBack = recent.reduce((s, x) => s + (x.backspaces ?? 0), 0)
 
+  const roll = rolloverShare(recent.map((s) => s.analysis))
+
   // 1. Weak keys
   if (weak.enoughData && weak.keys.length) {
     const top = weak.keys.slice(0, 4)
@@ -78,7 +80,7 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
       id: 'bigrams', priority: 75, kind: 'bigrams',
       title: `Smooth out letter pairs: ${top.map((b) => b.gram).join(', ')}`,
       reason: 'These two-letter transitions are slower or less accurate than your typical pairs.',
-      evidence: top.map((b) => `${b.gram}: ${b.slowRatio ? `${b.slowRatio.toFixed(1)}× slower than your median pair` : ''}${b.err ? `${b.slowRatio ? ', ' : ''}${b.err}/${b.n} errors` : ''}${b.sameFinger ? ' (same finger twice)' : ''}`),
+      evidence: top.map((b) => `${b.gram}: ${pairNote(b)}`),
       action: { type: 'practice', label: 'Bigram drill', spec: { kind: 'bigrams', grams: top.map((b) => b.gram) } },
     })
   }
@@ -187,13 +189,17 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
     recs.push({
       id: 'speed', priority: 45, kind: 'speed', title: 'Push your speed',
       reason: `You are accurate (${acc.toFixed(1)}%) and steady, so you can safely try to go faster.`,
-      evidence: [`Recent average ${Math.round(wpm)} WPM`],
+      evidence: [
+        `Recent average ${Math.round(wpm)} WPM`,
+        roll != null && roll < 0.25 ? `You overlap ${pct(roll)} of your key presses. The fastest typists overlap 40–70%: start the next key before the last one is back up.` : null,
+      ].filter(Boolean),
       action: { type: 'practice', label: 'Speed practice', spec: { kind: 'speed' } },
     })
   }
 
-  // 11. Next lesson
-  if (progress.nextLessonId) {
+  // 11. Next lesson. Someone who never opened a lesson and already types fast does not need the home row.
+  const pastBasics = progress.passedCount === 0 && wpm >= 60 && acc >= 92
+  if (progress.nextLessonId && !pastBasics) {
     const l = LESSON_BY_ID[progress.nextLessonId]
     recs.push({
       id: 'next-lesson', priority: 72, kind: 'lesson', title: `Next lesson: ${l.id} ${l.title}`,

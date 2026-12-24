@@ -185,6 +185,12 @@ html[data-caret="underline"] .caret { width: 0.55em; height: 2px; margin-top: ca
 .kb-guide { transition: opacity 0.25s ease; }
 .kb-guide.resting { opacity: 0.4; }
 
+/* Lessons on a laptop: text and the whole keyboard have to fit the window together. */
+@media (max-height: 860px) and (min-width: 641px) {
+  .with-kb .typing-viewport { height: calc(3.3rem * 2 * var(--type-scale)); }
+  .with-kb .kb { --u: 2.1rem; }
+}
+
 /* Light mode (weak devices or chosen in Settings): no animation, no transitions, cheaper paint. */
 html[data-lite="1"] *, html[data-lite="1"] *::before, html[data-lite="1"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 html[data-lite="1"] .caret.idle { animation: caret-blink 1s steps(1) infinite !important; }
