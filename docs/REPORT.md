@@ -209,3 +209,20 @@ recorded face frames in place of a webcam. Both report the same looks down at th
 * `.github/workflows/ci.yml` runs lint, unit and browser tests on every push.
 
 Not verified: Safari itself, real webcams, phones, real low-end laptops.
+
+## 24. Phones, race links, and results you can see
+* **Typing on phones** did not work with keyboards that compose words (Android): no letter registered. The hidden field is now
+  compared before and after each edit (`engine/fieldInput.js`), which also handles autocorrect and backspace. Phones show
+  "Tap here to type" and a note that lessons and eye tracking need a computer.
+* **Race a friend**: "Challenge a friend" under a result makes a link with the text's recipe (length, kind, seed), the speed and the
+  accuracy. No server, no names. `/race` rebuilds the same text and shows the rival's pace as the second marker. The score in a
+  link is not proof: anyone can edit it. If the word list changes in a later version, old links give a different text.
+* **Results** used to scroll down to the focused button, hiding the score on phones and short screens. The page now stays at the
+  top, with the buttons directly under the score.
+* **Light performance mode** hid the main line of the speed graph, because only its animation made it visible.
+* The result is shown before it is written to storage (or at once if the page closes). With 3000 saved runs and a 6x slower
+  processor, the longest pause when a run ends measured 216 ms (315 ms before).
+* The complete calibration and quick check were run through the real screens with recorded face frames that follow the prompts:
+  calibration "Good", check passed.
+
+Not verified: real phones (Android typing was simulated in Chromium; iPhone not tested).

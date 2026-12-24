@@ -14,7 +14,7 @@ function loadPlaywright() {
   console.error('Playwright is not installed: npm i -g playwright && npx playwright install chromium')
   process.exit(2)
 }
-const { chromium } = loadPlaywright()
+const { chromium, devices } = loadPlaywright()
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 
@@ -26,8 +26,8 @@ const browser = await chromium.launch()
 const problems = []
 const external = new Set()
 
-async function open({ width = 1280, height = 800, prefs = { theme: 'dusk', perf: 'full' }, sw = 'block', clock = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: sw, acceptDownloads: true })
+async function open({ width = 1280, height = 800, prefs = { theme: 'dusk', perf: 'full' }, sw = 'block', clock = null, device = {} } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, ...device, serviceWorkers: sw, acceptDownloads: true })
   await ctx.addInitScript((p) => {
     if (!localStorage.getItem('touchtype.prefs.v2')) localStorage.setItem('touchtype.prefs.v2', JSON.stringify(p))
     document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP ${e.violatedDirective} ${e.blockedURI}`))
@@ -62,6 +62,7 @@ async function typePage() {
   await page.click('role=radio[name="25 words"]')
   await typeRun(page, { ms: 75, slow: { 5: 330, 9: 330 } }) // clearly slower than the next run, which must be a new best
   await sleep(300)
+  check('the score is in view when a run ends', await page.evaluate(() => scrollY === 0 && document.activeElement.textContent === 'Next test'))
   check('results survive a space typed out of habit', await page.locator('text=words per minute').count() === 1)
   for (let i = 0; i < 12; i++) { await page.keyboard.type(' '); await sleep(120) }
   check('results survive continued typing for 1.5 s', await page.locator('text=words per minute').count() === 1)
@@ -136,12 +137,59 @@ async function dailyChallenge() {
 
 async function phoneWidth() {
   const phone = await open({ width: 390, height: 844, prefs: { theme: 'paper', perf: 'light' } })
-  for (const p of ['/', '/daily', '/no-peek', '/learn', '/learn/2.2', '/learn/fingers', '/practice', '/analyze', '/improve', '/setup']) {
+  for (const p of ['/', '/daily', '/no-peek', '/race', '/race?t=30&s=abc:0&wpm=61&acc=97', '/learn', '/learn/2.2', '/learn/fingers', '/practice', '/analyze', '/improve', '/setup']) {
     await go(phone.page, p); await sleep(250)
     const o = await phone.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     check(`no sideways scroll on ${p}`, o <= 0, `${o}px`)
   }
   await phone.ctx.close()
+}
+
+/** Typing the way Android keyboards do: no key names, words composed letter by letter. */
+async function phoneTyping() {
+  const { ctx, page } = await open({ device: devices['Pixel 7'] })
+  await go(page, '/')
+  check('phones are told what works there', await page.locator('text=made for a real keyboard').count() === 1)
+  check('phone: the text says to tap it', await page.locator('text=Tap here to type').isVisible())
+  await page.tap('text=Tap here to type')
+  const cdp = await ctx.newCDPSession(page)
+  const [first] = await words(page)
+  const marks = () => page.$$eval('.typing-word', (e) => e.slice(0, 2).map((w) => [...w.children].map((l) => (l.classList.contains('c') ? 'c' : l.classList.contains('l') && l.className.trim() !== 'l' ? 'x' : '.')).join('')))
+  const compose = async (text) => {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode: 229, key: 'Unidentified' })
+    await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+    await sleep(30)
+  }
+  for (let i = 1; i <= first.length; i++) await compose(first.slice(0, i))
+  check('phone: letters show while the word is still being composed', (await marks())[0] === 'c'.repeat(first.length), (await marks())[0])
+  await cdp.send('Input.insertText', { text: first }); await cdp.send('Input.insertText', { text: ' ' })
+  await compose('~'); await cdp.send('Input.insertText', { text: '~' })
+  check('phone: a wrong letter shows as wrong', (await marks())[1][0] === 'x', (await marks())[1])
+  await page.evaluate(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', bubbles: true })); document.execCommand('delete') }); await sleep(50)
+  check('phone: backspace removes it and nothing else', /^\.+$/.test((await marks())[1]) && (await marks())[0] === 'c'.repeat(first.length), (await marks()).join(' '))
+  await ctx.close()
+}
+
+/** A race link gives a second visitor the same text, and the rival's pace. */
+async function race() {
+  const a = await open()
+  await a.ctx.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await go(a.page, '/')
+  await a.page.click('role=radio[name="25 words"]')
+  const text = (await words(a.page)).join(' ')
+  await typeRun(a.page, { ms: 60 }); await a.page.waitForSelector('text=Challenge a friend')
+  await a.page.click('text=Challenge a friend'); await a.page.waitForSelector('text=Link copied')
+  const link = (await a.page.evaluate(() => navigator.clipboard.readText())).match(/https?:\S+/)[0]
+  const b = await open()
+  await b.page.goto(link); await b.page.waitForSelector('.typing-word')
+  check('a race link gives the same text', (await words(b.page)).join(' ') === text)
+  await typeRun(b.page, { ms: 35 })
+  await b.page.waitForSelector('text=/You won by|They were|A tie/')
+  check('the speed line is visible with animations off', await b.page.evaluate(() => { document.documentElement.dataset.lite = '1'; return getComputedStyle(document.querySelector('.draw-line')).strokeDasharray === 'none' }))
+  check('the race says who won', await b.page.locator('text=Race again').count() === 1)
+  await b.page.goto(`${base}/race?t=30&wpm=9999`); await b.page.waitForSelector('main h1')
+  check('a broken race link is explained', await b.page.locator('text=This race link is incomplete').count() === 1)
+  await a.ctx.close(); await b.ctx.close()
 }
 
 /** Eye tracking start and stop, with Chromium's built-in fake camera (no face in it). */
@@ -210,14 +258,14 @@ async function offline() {
   await off.page.evaluate(async () => { const c = await caches.open('touchtype-app'); await c.put('/assets/old-build.js', new Response('x')) })
   await off.page.reload(); await off.page.waitForSelector('.typing-word'); await sleep(8000)
   await off.ctx.setOffline(true)
-  for (const p of ['/', '/learn', '/practice', '/analyze', '/improve', '/setup', '/daily', '/no-peek']) {
+  for (const p of ['/', '/learn', '/practice', '/analyze', '/improve', '/setup', '/daily', '/no-peek', '/race']) {
     await go(off.page, p).then(() => check(`offline: ${p}`, true), (e) => check(`offline: ${p}`, false, e.message.slice(0, 80)))
   }
   await off.ctx.close()
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

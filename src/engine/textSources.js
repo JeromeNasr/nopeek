@@ -102,3 +102,21 @@ export function makeSupplier(options, seedBase) {
   let batch = 0
   return (n) => generateWords({ ...options, count: n, seed: `${seedBase}:more:${batch++}` })
 }
+
+/**
+ * One typing test from its settings. The same settings and seed always give the same text, including the words
+ * added while a timed test runs, so a test can be repeated from a link.
+ * @param {{mode:'time'|'words', time:number, words:number, source:'words'|'quotes'|'code', punctuation:boolean, numbers:boolean}} test
+ */
+export function buildTestRun(test, seed) {
+  const opts = { pool: english.slice(0, 1000), punctuation: test.punctuation, numbers: test.numbers }
+  const text = (n, sd) => {
+    if (test.source === 'quotes') return quoteWords(sd).slice(0, n)
+    if (test.source === 'code') return codeWords(sd, n)
+    return generateWords({ ...opts, count: n, seed: sd })
+  }
+  if (test.mode === 'words') return { words: text(test.words, seed) }
+  let batch = 0
+  const supplier = test.source === 'words' ? makeSupplier(opts, seed) : (n) => text(n, `${seed}:more:${batch++}`)
+  return { words: text(60, seed), timeLimitMs: test.time * 1000, supplier }
+}

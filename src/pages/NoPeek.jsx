@@ -43,7 +43,7 @@ export default function NoPeek() {
         </p>
       </div>
       {ready
-        ? <SessionRunner makeRun={makeRun} meta={meta} endOnPeek />
+        ? <SessionRunner makeRun={makeRun} meta={meta} endOnPeek nextLabel="Go again" />
         : (
           <Card className="p-6">
             <h2 className="text-lg font-medium text-white">This one needs eye tracking</h2>

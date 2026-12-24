@@ -20,6 +20,7 @@ const pages = {
   login: () => import('./pages/Login.jsx'),
   daily: () => import('./pages/Daily.jsx'),
   noPeek: () => import('./pages/NoPeek.jsx'),
+  race: () => import('./pages/Race.jsx'),
 }
 const Learn = lazy(pages.learn)
 const LessonPage = lazy(() => pages.learn().then((m) => ({ default: m.LessonPage })))
@@ -31,6 +32,7 @@ const Setup = lazy(pages.setup)
 const Login = lazy(pages.login)
 const Daily = lazy(pages.daily)
 const NoPeek = lazy(pages.noPeek)
+const Race = lazy(pages.race)
 
 const navLinks = [
   { to: '/', label: 'Type', key: 'test' },
@@ -98,7 +100,7 @@ function Shell() {
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1500))
     const id = idle(() => { pages.learn(); pages.practice() })
     // a little later, the rest, so the whole app also works offline after one visit
-    const later = setTimeout(() => idle(() => { pages.analyze(); pages.improve(); pages.setup(); pages.daily(); pages.noPeek(); if (SITE.accounts) pages.login() }), 4000)
+    const later = setTimeout(() => idle(() => { pages.analyze(); pages.improve(); pages.setup(); pages.daily(); pages.noPeek(); pages.race(); if (SITE.accounts) pages.login() }), 4000)
     return () => { (window.cancelIdleCallback ?? clearTimeout)(id); clearTimeout(later) }
   }, [])
   return (
@@ -117,6 +119,7 @@ function Shell() {
                 <Route path="/practice" element={<Practice />} />
                 <Route path="/daily" element={<Daily />} />
                 <Route path="/no-peek" element={<NoPeek />} />
+                <Route path="/race" element={<Race />} />
                 <Route path="/test" element={<Navigate to="/" replace />} />
                 <Route path="/analyze" element={<Analyze />} />
                 <Route path="/improve" element={<Improve />} />
@@ -140,7 +143,7 @@ function Shell() {
           {SITE.sourceUrl && <> · <a className="underline hover:text-zinc-400" href={SITE.sourceUrl} target="_blank" rel="noreferrer">source</a></>}
         </span>
       </footer>
-      {['/', '/practice', '/daily', '/no-peek'].includes(pathname) || pathname.startsWith('/learn/') ? <CameraThumb /> : null}
+      {['/', '/practice', '/daily', '/no-peek', '/race'].includes(pathname) || pathname.startsWith('/learn/') ? <CameraThumb /> : null}
     </div>
   )
 }

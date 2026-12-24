@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { specToParams } from '../training/practiceSpec.js'
 import { Badge, Button, Card, CountUp, Notice, SectionTitle, Stat } from './ui.jsx'
 import { cx } from '../lib/cx.js'
+import { isTouchOnly, shareLink } from '../lib/device.js'
+import { raceToParams } from '../training/race.js'
 import { lostTimeAdvice } from '../eye/advice.js'
 import { downloadShareCard } from '../lib/shareCard.js'
 import { codeLabel } from '../training/keyboard.js'
@@ -55,6 +58,23 @@ function SlowWords({ slow }) {
       </ul>
       <Button className="mt-3" size="sm" variant="secondary" onClick={drill}>Drill these words</Button>
     </div>
+  )
+}
+
+/** Copies (or on phones, shares) a link to the same text with this result as the pace to beat. */
+function ChallengeFriend({ race, result }) {
+  const [msg, setMsg] = useState(null)
+  const url = `${window.location.origin}/race?${raceToParams(race, result)}`
+  const send = async () => {
+    const r = await shareLink({ url, text: `I typed ${Math.round(result.wpm)} wpm. Same text, your turn:` })
+    setMsg(r === 'copied' ? 'copied' : r === 'failed' ? 'failed' : null)
+  }
+  return (
+    <>
+      <Button variant="secondary" onClick={send} title="Same text, against your pace">Challenge a friend</Button>
+      {msg === 'copied' && <p role="status" className="order-last w-full text-sm text-emerald-400">Link copied. Whoever opens it types the same text, racing your pace.</p>}
+      {msg === 'failed' && <label className="order-last w-full text-sm text-zinc-400">Copy this link:<input readOnly value={url} onFocus={(e) => e.target.select()} className="mt-1 w-full rounded-lg bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-200" /></label>}
+    </>
   )
 }
 
@@ -118,7 +138,7 @@ export function EyeSummary({ tracking, history = [] }) {
   )
 }
 
-export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, slow = null, layout, history, saveStatus, actions, title = 'result', headline = null, previousBest = null }) {
+export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, slow = null, layout, history, saveStatus, actions, title = 'result', headline = null, previousBest = null, race = null }) {
   const r = result
   const isBest = previousBest != null && r.wpm > previousBest && (r.accuracy ?? 0) >= 90
   return (
@@ -126,14 +146,14 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
       <p className="text-xs text-zinc-500">{title}</p>
       {headline && <h2 className="mb-6 mt-1 text-3xl font-medium text-white">{headline}</h2>}
       <div className="mt-2 grid gap-x-12 gap-y-8 md:grid-cols-[auto_1fr] md:items-end">
-        <div className="flex gap-10">
+        <div className="flex gap-10 max-sm:gap-6">
           <div>
             <p className="text-sm text-zinc-500">words per minute</p>
-            <p className="font-serif text-8xl font-medium leading-none tabular-nums text-emerald-400"><CountUp value={Math.round(r.wpm)} /></p>
+            <p className="font-serif text-8xl max-sm:text-7xl font-medium leading-none tabular-nums text-emerald-400"><CountUp value={Math.round(r.wpm)} /></p>
           </div>
           <div>
             <p className="text-sm text-zinc-500">accuracy</p>
-            <p className="font-serif text-8xl font-medium leading-none tabular-nums text-emerald-400">{r.accuracy == null ? '–' : <><CountUp value={Math.round(r.accuracy)} />%</>}</p>
+            <p className="font-serif text-8xl max-sm:text-7xl font-medium leading-none tabular-nums text-emerald-400">{r.accuracy == null ? '–' : <><CountUp value={Math.round(r.accuracy)} />%</>}</p>
           </div>
         </div>
         <div>
@@ -144,6 +164,13 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
         </div>
       </div>
       {isBest && <p className="mt-3 text-sm text-emerald-400">New best for this kind of run. Your previous best was {Math.round(previousBest)} wpm.</p>}
+
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        {actions}
+        {race && r.wpm >= 1 && <ChallengeFriend race={race} result={r} />}
+        <Button variant="ghost" onClick={() => downloadShareCard({ ...r, headline }).catch(() => {})} title="Save this result as a picture">Save as image</Button>
+        {saveStatus && <span className="ml-auto text-xs text-zinc-500">{saveStatus}</span>}
+      </div>
 
       <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 md:grid-cols-6">
         <Stat label="raw" value={Math.round(r.rawWpm)} />
@@ -190,13 +217,7 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
 
       {slow?.words?.length > 0 && <SlowWords slow={slow} />}
 
-      <div className="mt-10"><EyeSummary tracking={r.tracking} history={history} /></div>
-
-      <div className="mt-10 flex flex-wrap items-center gap-3">
-        {actions}
-        <Button variant="ghost" onClick={() => downloadShareCard({ ...r, headline }).catch(() => {})} title="Save this result as a picture">Save as image</Button>
-        {saveStatus && <span className="ml-auto text-xs text-zinc-500">{saveStatus}</span>}
-      </div>
+      {!(isTouchOnly() && r.tracking?.status === TRACKING_STATUS.DISABLED) && <div className="mt-10"><EyeSummary tracking={r.tracking} history={history} /></div>}
     </div>
   )
 }

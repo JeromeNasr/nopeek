@@ -6,10 +6,13 @@ import TypingArea from './TypingArea.jsx'
 import { Button, Notice, ProgressBar } from './ui.jsx'
 import { mergeLayoutObservations, newId, saveSession } from '../data/repo.js'
 import { useTraining } from '../data/trainingContext.js'
+import { FIELD_REST, diffField } from '../engine/fieldInput.js'
+import { normalizeTypography } from '../engine/textSources.js'
 import { TypingEngine } from '../engine/typingEngine.js'
 import { STATE } from '../eye/classifier.js'
 import { eye } from '../eye/session.js'
 import { useEyeCamera, useEyeValue } from '../eye/useEye.js'
+import { isTouchOnly } from '../lib/device.js'
 import { usePrefs } from '../lib/prefs.js'
 import { playCue, playKey, playTick } from '../lib/sound.js'
 import { analyzeKeystrokes, attributePeeks } from '../training/analysis.js'
@@ -93,6 +96,19 @@ function EyeErrorNotice() {
  * On-screen keyboard with the next key highlighted. Updated imperatively (class toggles on
  * existing key elements) so showing a hint costs no React render.
  */
+/** Runs `fn` once the screen has been updated, or at once if the page is being closed. */
+function afterPaint(fn) {
+  let done = false
+  const run = () => {
+    if (done) return
+    done = true
+    removeEventListener('pagehide', run)
+    fn()
+  }
+  addEventListener('pagehide', run)
+  setTimeout(run, 80)
+}
+
 const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref) {
   const box = useRef(null)
   const text = useRef(null)
@@ -154,14 +170,16 @@ const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref)
  * @param {object} props
  * @param {(attempt:number)=>{words:string[], timeLimitMs?:number, supplier?:Function}} props.makeRun  builds a run; called again on restart
  * @param {boolean} [props.endOnPeek]  end the run at the first look at the keyboard (needs calibrated tracking)
+ * @param {{wpm:number, label:string}} [props.rival]  someone else's pace to show as the second caret
+ * @param {string} [props.nextLabel]  the button that starts the next run
  * @param {object} props.meta  { mode, modeKey?, lessonId?, practiceKind?, title? }
  */
-export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboard = false, guideMode = null, metronome = false, Actions = null, actionsProps = null, endOnPeek = false }) {
+export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboard = false, guideMode = null, metronome = false, Actions = null, actionsProps = null, endOnPeek = false, rival = null, nextLabel = 'Next test' }) {
   const { profile, sessions, refresh } = useTraining()
   const prefs = usePrefs()
   useEyeCamera(true)
   const [attempt, setAttempt] = useState(0)
-  const [focused, setFocused] = useState(true)
+  const [focused, setFocused] = useState(() => !isTouchOnly())
   const [outcome, setOutcome] = useState(null) // { engine, result, check, mistakes, peekCodes, saveStatus }
   const [metroOn, setMetroOn] = useState(false)
   const [caps, setCaps] = useState(false)
@@ -171,6 +189,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const hesitateTimer = useRef(null)
   const obs = useRef({ pairs: {}, iso: false })
   const composing = useRef(false)
+  const deadKey = useRef(false)
+  const field = useRef(FIELD_REST) // what the hidden text field held after the last edit we handled
   const handled = useRef(false)
   const eyeEngine = useRef(null)
   const finalized = useRef(null)
@@ -184,19 +204,28 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   )
   const totalWords = engine.words.length
   const shown = outcome && outcome.engine === engine ? outcome : null
+  const nextRef = useRef(null)
+  const shownId = shown?.runId
+  useEffect(() => {
+    if (!shownId) return
+    // Enter starts the next run, but the page stays at the top, where the score is
+    nextRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [shownId])
 
   const avgWpm = useMemo(() => {
     const r = sessions.slice(-10).map((s) => s.wpm).filter((v) => v > 0)
     return r.length >= 3 ? r.reduce((a, b) => a + b, 0) / r.length : null
   }, [sessions])
   const bestWpm = useMemo(() => previousBest(sessions, runKind({ mode: meta.modeKey ?? meta.mode, lesson_id: meta.lessonId })), [sessions, meta])
-  const ghostWpm = meta.mode === 'lesson' || prefs.ghost === 'off' ? null : prefs.ghost === 'best' ? bestWpm : avgWpm
+  const ghostWpm = rival ? rival.wpm : meta.mode === 'lesson' || prefs.ghost === 'off' ? null : prefs.ghost === 'best' ? bestWpm : avgWpm
   const guide = guideMode ?? (showKeyboard ? prefs.guide : 'off')
 
   const clearFocusMode = () => { delete document.documentElement.dataset.typing }
 
   useEffect(() => {
-    inputRef.current?.focus()
+    // phones only open their keyboard for a tap, so there the text waits with "Tap here to type"
+    if (!isTouchOnly()) inputRef.current?.focus()
     if (guide === 'always') guideRef.current?.show(engine)
   }, [engine, guide])
 
@@ -256,7 +285,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     obs.current = { pairs: {}, iso: false }
     if (tooShort || leftIt) return
 
-    saveSession({
+    const record = {
       id: runId,
       created_at: new Date().toISOString(),
       mode,
@@ -277,7 +306,9 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       wpm_history: summary.wpmHistory,
       analysis,
       tracking,
-    }).then((res) => {
+    }
+    // Show the result first: with a long history, writing it takes a moment on a slow computer.
+    afterPaint(() => saveSession(record).then((res) => {
       const saveStatus =
         res.cloud === 'saved' ? 'Saved to your account.'
           : !res.stored ? 'Could not be saved: this browser\'s storage is full or blocked.'
@@ -286,7 +317,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           : 'Saved on this device.'
       setOutcome((o) => (o && o.engine === engine ? { ...o, saveStatus } : o))
       refresh()
-    })
+    }))
   }, [engine, lesson, meta, profile, refresh, sessions, endOnPeek])
 
   /** After every engine mutation. No React state is touched unless the test just ended. */
@@ -338,6 +369,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     handled.current = false
     if (e.key !== 'CapsLock') setCaps(Boolean(e.getModifierState?.('CapsLock'))) // same value: no re-render
     if (engine.finished) return
+    if (e.key === 'Dead') deadKey.current = true
     if (e.isComposing || composing.current || e.key === 'Process' || e.key === 'Dead' || e.key === 'Unidentified') return
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -362,7 +394,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       obs.current.pairs[k] = (obs.current.pairs[k] ?? 0) + 1
     }
     if (ISO_ONLY_CODES.has(e.code)) obs.current.iso = true
-    const changed = engine.insertChar(e.key, { t, code: e.code })
+    let changed = false
+    for (const ch of normalizeTypography(e.key)) if (engine.insertChar(ch, { t, code: e.code })) changed = true
     if (changed && prefs.sound !== 'off') playKey(prefs.sound, engine.log[engine.log.length - 1]?.ok !== false)
     settle(changed)
   }, [engine, restart, settle, ensureEye, prefs.sound])
@@ -373,23 +406,44 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     const t = performance.now()
     if (!engine.started) ensureEye(t)
     let changed = false
-    for (const ch of text) if (engine.insertChar(ch, { t, code: null })) changed = true
+    for (const ch of normalizeTypography(text).replace(/[\r\n]/g, '')) if (engine.insertChar(ch, { t, code: null })) changed = true
     settle(changed)
   }, [engine, settle, ensureEye])
 
+  /** Empty the field again (never while the keyboard is still composing a word in it). */
+  const restField = useCallback((ta) => {
+    ta.value = FIELD_REST
+    field.current = FIELD_REST
+    ta.setSelectionRange(1, 1)
+  }, [])
+
+  /** Apply whatever the on-screen keyboard did to the field since last time. */
+  const readField = useCallback((ta) => {
+    const { deletions, text } = diffField(field.current, ta.value)
+    field.current = ta.value
+    for (let i = 0; i < deletions; i++) settle(engine.backspace({ t: performance.now() }))
+    insertText(text)
+  }, [engine, insertText, settle])
+
   const onInput = useCallback((e) => {
     const ta = e.currentTarget
-    const text = ta.value
-    ta.value = ''
-    if (composing.current || handled.current) return
-    insertText(text)
-  }, [insertText])
+    if (handled.current) {
+      if (!composing.current) restField(ta)
+      return
+    }
+    // On a touch keyboard every letter is part of a "composition" and must show at once. On a real keyboard a
+    // composition is an accent being built (´ then e): only the finished letter counts.
+    if (composing.current && (deadKey.current || !isTouchOnly())) return
+    readField(ta)
+    if (!composing.current) restField(ta)
+  }, [readField, restField])
 
   const onCompositionEnd = useCallback((e) => {
     composing.current = false
-    insertText(e.data ?? '')
-    e.currentTarget.value = ''
-  }, [insertText])
+    deadKey.current = false
+    readField(e.currentTarget)
+    restField(e.currentTarget)
+  }, [readField, restField])
 
   // typing anywhere focuses the input; mouse movement leaves focus mode
   useEffect(() => {
@@ -453,10 +507,11 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
         slow={shown.slow}
         layout={profile.layout}
         history={sessions.filter((s) => s.id !== shown.runId)}
+        race={run.race ?? null}
         saveStatus={shown.saveStatus}
         actions={
           <>
-            <Button onClick={restart} autoFocus>Next test</Button>
+            <span ref={nextRef}><Button onClick={restart}>{nextLabel}</Button></span>
             {Actions && <Actions {...actionsProps} result={shown.result} check={shown.check} />}
           </>
         }
@@ -470,7 +525,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
         <LiveHud engine={engine} timeLimitMs={run.timeLimitMs} totalWords={totalWords} endless={run.endless} />
         <div className="flex flex-col items-end gap-1">
-          <div className="chrome"><EyeStatus actionable /></div>
+          <div className="chrome max-sm:pointer-coarse:hidden"><EyeStatus actionable /></div>
           {/* outside the focus-mode chrome: the reminder must stay visible while typing */}
           <EyesUpHint />
           <EyeNudge />
@@ -482,7 +537,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
         <textarea
           ref={inputRef}
           aria-label="Typing input"
-          className="absolute left-0 top-0 h-px w-px opacity-0"
+          defaultValue={FIELD_REST}
+          className="absolute left-0 top-0 h-px w-px text-base opacity-0"
           autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false}
           onKeyDown={onKeyDown}
           onKeyUp={(e) => { if (e.key === 'CapsLock') setCaps(e.getModifierState('CapsLock')) }}
@@ -490,16 +546,22 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           onDrop={(e) => e.preventDefault()}
           onInput={onInput}
           onCompositionStart={() => { composing.current = true }}
+          enterKeyHint="done"
           onCompositionEnd={onCompositionEnd}
-          onFocus={() => setFocused(true)}
+          onFocus={(e) => { setFocused(true); if (!composing.current) restField(e.currentTarget) }}
           onBlur={() => setFocused(false)}
         />
         {caps && <p role="status" className="absolute -top-7 left-0 text-xs font-medium text-[color:var(--warn)]">Caps Lock is on</p>}
-        <TypingArea ref={surfaceRef} engine={engine} focused={focused} onFocusRequest={() => inputRef.current?.focus()} ghostWpm={ghostWpm} ghostLabel={prefs.ghost === 'best' ? 'your best' : 'your average'} />
+        <TypingArea ref={surfaceRef} engine={engine} focused={focused} onFocusRequest={() => {
+          const el = inputRef.current
+          // a field that already has focus does not bring a closed on-screen keyboard back
+          if (isTouchOnly() && document.activeElement === el) el.blur()
+          el?.focus()
+        }} ghostWpm={ghostWpm} ghostLabel={rival ? rival.label : prefs.ghost === 'best' ? 'your best' : 'your average'} />
       </div>
 
       <div className="chrome mt-8 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-500">
-        <span><kbd>esc</kbd> restarts · <kbd>ctrl</kbd> <kbd>⌫</kbd> deletes a word</span>
+        <span className="max-sm:pointer-coarse:hidden"><kbd>esc</kbd> restarts · <kbd>ctrl</kbd> <kbd>⌫</kbd> deletes a word</span>
         <span className="flex items-center gap-1">
           {metronome && <Button variant={metroOn ? 'secondary' : 'ghost'} size="sm" aria-pressed={metroOn} onClick={() => setMetroOn((v) => !v)}>{metroOn ? `metronome on · ${metroMs} ms` : 'metronome'}</Button>}
           <Button variant="ghost" size="sm" onClick={restart}>Restart</Button>

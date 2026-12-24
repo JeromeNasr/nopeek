@@ -27,7 +27,7 @@ export default function Daily() {
           <p className="mt-1 text-xs text-zinc-500">{streak > 0 ? `${streak}-day streak` : 'no streak yet'} · <Link className="underline" to="/">back to the test</Link></p>
         </div>
       </div>
-      <SessionRunner makeRun={makeRun} meta={{ mode: 'daily', modeKey: dailyMode(key), title: `daily challenge · ${c.title}` }} />
+      <SessionRunner makeRun={makeRun} meta={{ mode: 'daily', modeKey: dailyMode(key), title: `daily challenge · ${c.title}` }} nextLabel="Try again" />
     </div>
   )
 }

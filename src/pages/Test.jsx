@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Button, Seg, Toggle } from '../components/ui.jsx'
-import { english } from '../data/english.js'
 import { readJSON, writeJSON } from '../data/localStore.js'
 import { useTraining } from '../data/trainingContext.js'
-import { TIME_OPTIONS, WORD_OPTIONS, codeWords, generateWords, makeSupplier, parseCustomText, quoteWords } from '../engine/textSources.js'
+import { TIME_OPTIONS, WORD_OPTIONS, buildTestRun, parseCustomText } from '../engine/textSources.js'
 import { cx } from '../lib/cx.js'
+import { isTouchOnly, shareLink } from '../lib/device.js'
 import { buildDailyPlan } from '../training/dailyPlan.js'
 import { dailyChallenge, dailyStatus, dailyStreak, dayKey } from '../training/daily.js'
 import { specToParams } from '../training/practiceSpec.js'
@@ -14,6 +14,22 @@ import { specToParams } from '../training/practiceSpec.js'
 const DEFAULTS = { mode: 'time', time: 30, words: 25, source: 'words', punctuation: false, numbers: false, keyboard: false, customText: '' }
 
 const actionTo = (a) => (a.type === 'lesson' ? `/learn/${a.lessonId}` : a.type === 'practice' ? `/practice?${specToParams(a.spec)}` : a.to)
+
+/** Phones have no keyboard to look down at: say what works here and offer to send the page to a computer. */
+function PhoneNote() {
+  const [msg, setMsg] = useState(null)
+  if (!isTouchOnly()) return null
+  const send = async () => {
+    const r = await shareLink({ url: window.location.origin })
+    setMsg(r === 'copied' ? 'Link copied.' : r === 'failed' ? window.location.origin : null)
+  }
+  return (
+    <div className="mb-6 rounded-xl bg-zinc-900 p-4 text-sm text-zinc-300">
+      TouchType is made for a real keyboard. You can take tests and race friends here; the lessons and eye tracking need a computer.
+      <div className="mt-3 flex items-center gap-3"><Button size="sm" variant="secondary" onClick={send}>Send to my computer</Button>{msg && <span role="status" className="text-xs text-zinc-400">{msg}</span>}</div>
+    </div>
+  )
+}
 
 /** Below the test: a first-visit pointer, or today's short plan for returning users. */
 function Below() {
@@ -35,9 +51,9 @@ function Below() {
     return (
       <div>
         {challenge}
-      <p className="text-sm text-zinc-500">
+      {!isTouchOnly() && <p className="text-sm text-zinc-500">
         New to touch typing? <Link className="text-zinc-200 underline decoration-zinc-600 underline-offset-4 hover:decoration-emerald-400" to="/learn/1.1">Start with lesson 1</Link> — it takes two minutes and teaches where your fingers rest.
-      </p>
+      </p>}
       </div>
     )
   }
@@ -71,17 +87,9 @@ export default function Test() {
 
   const makeRun = useCallback(
     (attempt) => {
-      const s = `${seed}:${attempt}`
-      const opts = { pool: english.slice(0, 1000), punctuation: cfg.punctuation, numbers: cfg.numbers }
-      const base = (n, sd) => {
-        if (cfg.source === 'quotes') return quoteWords(sd).slice(0, n)
-        if (cfg.source === 'code') return codeWords(sd, n)
-        return generateWords({ ...opts, count: n, seed: sd })
-      }
       if (cfg.mode === 'custom') return { words: customWords.length ? customWords : ['paste', 'some', 'text'] }
-      if (cfg.mode === 'words') return { words: base(cfg.words, s) }
-      const supplier = cfg.source === 'words' ? makeSupplier(opts, s) : (n) => base(n, `${s}:${Math.random()}`)
-      return { words: base(60, s), timeLimitMs: cfg.time * 1000, supplier }
+      const test = { mode: cfg.mode, time: cfg.time, words: cfg.words, source: cfg.source, punctuation: cfg.punctuation, numbers: cfg.numbers, seed: `${seed}:${attempt}` }
+      return { ...buildTestRun(test, test.seed), race: test }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cfg.mode, cfg.time, cfg.words, cfg.source, cfg.punctuation, cfg.numbers, cfg.customText, seed],
@@ -106,7 +114,7 @@ export default function Test() {
   return (
     <div className="mx-auto max-w-4xl px-6 pb-16 pt-4 sm:pt-10">
       <h1 className="sr-only">Typing test</h1>
-      <div className="chrome mb-14 flex flex-col items-center gap-3" aria-label="Test options">
+      <div className="chrome mb-14 max-sm:mb-6 flex flex-col items-center gap-3" aria-label="Test options">
         <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
           <Seg label="Test length" value={lengthId} onChange={pickLength} options={lengthOptions} wrap={false} />
           <button type="button" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}
@@ -148,7 +156,7 @@ export default function Test() {
         <SessionRunner makeRun={makeRun} meta={{ mode: cfg.mode, modeKey, title: 'result' }} showKeyboard={cfg.keyboard} />
       )}
 
-      <div className="chrome mt-20 border-t border-zinc-800 pt-6"><Below /></div>
+      <div className="chrome mt-20 border-t border-zinc-800 pt-6 max-sm:mt-10"><PhoneNote /><Below /></div>
     </div>
   )
 }
