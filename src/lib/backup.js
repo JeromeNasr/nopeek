@@ -46,11 +46,22 @@ export function restoreBackup(text, storage = localStorage) {
   }
   const v = validateBackup(obj)
   if (!v.ok) return v
-  for (let i = storage.length - 1; i >= 0; i--) {
-    const k = storage.key(i)
-    if (k?.startsWith(PREFIX)) storage.removeItem(k)
+  const clear = () => {
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const k = storage.key(i)
+      if (k?.startsWith(PREFIX)) storage.removeItem(k)
+    }
   }
-  for (const k of v.keys) storage.setItem(k, obj.data[k])
+  const before = createBackup(storage).data
+  try {
+    clear()
+    for (const k of v.keys) storage.setItem(k, obj.data[k])
+  } catch {
+    // no room for the backup: put everything back exactly as it was
+    clear()
+    for (const [k, value] of Object.entries(before)) storage.setItem(k, value)
+    return { ok: false, error: 'There is not enough storage in this browser for that backup. Nothing was changed.' }
+  }
   return { ok: true, count: v.keys.length }
 }
 

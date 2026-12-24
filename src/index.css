@@ -14,17 +14,20 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* Dusk (default dark): deep blue-violet */
   --n-950: #0f1119; --n-900: #161927; --n-800: #1f2335; --n-700: #2c3149; --n-600: #4b5170;
-  --n-500: #737a9c; --n-400: #9aa1c0; --n-300: #bcc2dc; --n-200: #d6daed; --n-100: #e8eaf6; --n-50: #f4f5fb;
+  --n-500: #848aa8; --n-400: #9fa6c4; --n-300: #bcc2dc; --n-200: #d6daed; --n-100: #e8eaf6; --n-50: #f4f5fb;
+  --todo: #6b7295; /* letters still to type: quieter than text, still readable */
   --ink: #f3f4fb; --accent: #8fa0ff; --on-accent: #0f1119; --bad: #ff8a9b; --warn: #f0c36d;
 }
 html[data-theme="paper"] {
   --n-950: #f5f0e6; --n-900: #ede6d8; --n-800: #e2d9c7; --n-700: #d0c5ae; --n-600: #a09479;
-  --n-500: #8a7f6b; --n-400: #6f6553; --n-300: #51493b; --n-200: #3a3429; --n-100: #28231b; --n-50: #17130d;
-  --ink: #1a160f; --accent: #c2410c; --on-accent: #fff8ee; --bad: #b42318; --warn: #a15c07;
+  --n-500: #675f4f; --n-400: #5c5344; --n-300: #51493b; --n-200: #3a3429; --n-100: #28231b; --n-50: #17130d;
+  --todo: #8a7f68;
+  --ink: #1a160f; --accent: #a9390a; --on-accent: #fff8ee; --bad: #b42318; --warn: #8a4f06;
 }
 html[data-theme="moss"] {
   --n-950: #0f1511; --n-900: #151d18; --n-800: #1d2822; --n-700: #2a382f; --n-600: #46594c;
-  --n-500: #6d8576; --n-400: #93a99a; --n-300: #b7c9bd; --n-200: #d2e0d7; --n-100: #e6f0ea; --n-50: #f3f8f5;
+  --n-500: #7c9284; --n-400: #98ad9f; --n-300: #b7c9bd; --n-200: #d2e0d7; --n-100: #e6f0ea; --n-50: #f3f8f5;
+  --todo: #64796b;
   --ink: #f3f8f5; --accent: #b8d36b; --on-accent: #0f1511; --bad: #f08a7e; --warn: #e6c070;
 }
 
@@ -129,6 +132,7 @@ html[data-typing="1"] .chrome { opacity: 0; pointer-events: none; }
   contain: layout paint style;
   font-family: var(--font-serif);
   font-optical-sizing: auto;
+  font-variant-ligatures: none; /* each letter is its own element; joined fi/ff left uneven gaps in Firefox */
   font-size: calc(2.05rem * var(--type-scale));
   line-height: calc(3.3rem * var(--type-scale));
   height: calc(3.3rem * 3 * var(--type-scale));
@@ -140,7 +144,7 @@ html[data-typefont="mono"] .typing-viewport { font-family: var(--font-mono); fon
 .typing-words { position: relative; display: flex; flex-wrap: wrap; column-gap: 0.32em; will-change: transform; transition: transform 0.2s var(--ease); }
 .typing-word { display: inline-block; position: relative; white-space: pre; border-bottom: 2px solid transparent; line-height: calc(2.6rem * var(--type-scale)); margin: calc(0.35rem * var(--type-scale)) 0; }
 .typing-word.word-error { border-bottom-color: var(--bad); }
-.l { color: var(--n-600); }
+.l { color: var(--todo); }
 .l.c { color: var(--n-100); }
 .l.w { color: var(--bad); }
 .l.x { color: var(--bad); opacity: 0.6; }

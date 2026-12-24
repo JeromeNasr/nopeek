@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { compactOldSessions } from '../src/data/repo.js'
 import { generatePracticeWords } from '../src/training/generator.js'
 import { specFromParams, specToParams } from '../src/training/practiceSpec.js'
-import { noPeekBest, personalBests, practiceCalendar, previousBest, runKind } from '../src/training/records.js'
+import { awayMs, noPeekBest, personalBests, practiceCalendar, previousBest, runKind } from '../src/training/records.js'
 
 const run = (o) => ({ mode: 'time-30', wpm: 60, accuracy: 96, created_at: '2026-12-01T12:00:00Z', duration_seconds: 30, ...o })
 
@@ -67,5 +67,22 @@ describe('chart axis', () => {
   it('rounds up to a tidy maximum without wasting half the chart', async () => {
     const { niceMax } = await import('../src/lib/chartScale.js')
     expect([85, 100, 101, 145, 246, 0].map(niceMax)).toEqual([100, 100, 120, 160, 300, 1])
+  })
+})
+
+describe('runs that were walked away from', () => {
+  it('count long pauses, in the middle and at the end, but not normal hesitation', () => {
+    const keys = (...ts) => ts.map((t) => ({ t }))
+    expect(awayMs(keys(0, 500, 5000, 9000), 10000)).toBe(0)
+    expect(awayMs(keys(0, 1000), 30000)).toBe(29000)
+    expect(awayMs(keys(0, 12000, 12500), 13000)).toBe(12000)
+  })
+})
+
+describe('when browser storage is full', () => {
+  it('can drop all key-by-key detail and still keep every result', () => {
+    const s = [1, 2, 3].map((d) => ({ id: `${d}`, created_at: `2026-12-0${d}T12:00:00Z`, wpm: 60, analysis: { keys: {} }, wpm_history: [1] }))
+    expect(compactOldSessions(s, 0).map((x) => [x.wpm, x.analysis])).toEqual([[60, null], [60, null], [60, null]])
+    expect(compactOldSessions(s, 2).filter((x) => x.analysis).map((x) => x.id)).toEqual(['2', '3'])
   })
 })

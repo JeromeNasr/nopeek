@@ -181,3 +181,31 @@ eye-tracking comparison included the run itself. "Drill these words" no longer o
 **Browser tests are now in the repo** (`npm run test:e2e`, under half a minute): production build with the deployed security headers;
 typing, timed tests, lessons, all seven daily formats, backup, phone width, offline, no policy violations, no third-party requests.
 Real-face fake webcam: no-peek run ended 0.1 s after the test video's look at 16 s; one nudge tone per look. Not tested on real webcams.
+
+## 23. Firefox and WebKit, camera start/stop, storage and accessibility
+Tested for the first time in Firefox 162 and WebKitGTK 2.52 (the engine family Safari uses; not Safari itself), with
+recorded face frames in place of a webcam. Both report the same looks down at the same moments (8.8 s to 12.5 s of the clip).
+
+**Eye tracking**
+* Leaving a page while the camera was starting could leave the camera on, or leave tracking dead until a reload.
+  Stopping now cancels a start in progress at every step (`tracker.js`, `session.js`).
+* A tab in the background for 20 s releases the camera, and takes it back when you return.
+* MediaPipe needs WebGL to receive frames, even on the CPU. Without it in workers, tracking now runs on the main thread;
+  without it anywhere, the app says so and how to turn it on (before: "the model could not be loaded").
+* MediaPipe tries to send usage counts and timings to Google every minute. The deployed security policy already blocked this;
+  `telemetry.js` now blocks it in the code as well, and a test checks every address in the installed library version.
+
+**Runs and data**
+* Storage full: older runs give up their key-by-key detail first; if a run still can't be stored the results say so.
+* Restoring a backup that doesn't fit puts everything back instead of leaving half of it.
+* Runs with long stretches of no typing (over 10 s and 30% of the run) are not recorded. Lessons are exempt.
+* "Best" and the "your best" pace marker count runs of 90%+ accuracy; the marker uses the same kind of run.
+* Finger drills follow a customised finger map. "Reset preferences" resets the preferences. Caps Lock warning. No pasting.
+
+**Everything else**
+* WCAG AA contrast in all three themes, headings and lists fixed (axe-core: only the deliberately dimmed on-screen keys remain).
+* Preview picture for shared links and the "source" link are configured automatically on Vercel.
+* Known vulnerabilities in packages: 0. First page: 138 kB of JavaScript gzipped (was 142).
+* `.github/workflows/ci.yml` runs lint, unit and browser tests on every push.
+
+Not verified: Safari itself, real webcams, phones, real low-end laptops.

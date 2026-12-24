@@ -29,7 +29,7 @@ const TRACK_BADGE = {
 function Q({ title, tone, items, empty }) {
   return (
     <Card>
-      <h3 className={cx('text-sm font-semibold ', tone)}>{title}</h3>
+      <h2 className={cx('font-sans text-sm font-semibold tracking-normal', tone)}>{title}</h2>
       {items.length === 0 ? <p className="mt-3 text-sm text-zinc-500">{empty}</p> : (
         <ul className="mt-3 space-y-2.5">
           {items.map((i) => (
@@ -231,13 +231,13 @@ export default function Analyze() {
           </div>
           <div className="text-right text-sm"><p className="text-zinc-300">{eyeNow.text}</p><Link to="/setup" className="text-xs text-emerald-400 underline">Calibration &amp; settings</Link></div>
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
           <Stat label="Discipline" value={e.avgDiscipline == null ? null : r1(e.avgDiscipline)} unit="%" hint="tracked time on screen" />
           <Stat label="Keyboard looks / min" value={e.avgPeeksPerMin == null ? null : r1(e.avgPeeksPerMin)} />
           <Stat label="Avg look length" value={e.avgPeekMs == null ? null : r1(e.avgPeekMs / 1000)} unit=" s" />
           <Stat label="Tracked coverage" value={e.avgCoverage == null ? null : Math.round(e.avgCoverage * 100)} unit="%" hint="share of run measured" />
           <Stat label="Calibration" value={e.lastCalibration ?? (eyeState.calibrated ? eyeState.profile.quality.level : '—')} hint="latest quality" />
-        </dl>
+        </div>
         <div className="mt-4 flex flex-wrap gap-2 text-xs">
           {Object.entries(e.status).filter(([, n]) => n > 0).map(([k, n]) => { const [tone, label] = TRACK_BADGE[k] ?? ['neutral', 'Not recorded']; return <Badge key={k} tone={tone}>{label}: {n}</Badge> })}
         </div>
@@ -254,7 +254,7 @@ export default function Analyze() {
             </div>
           )}
         </div>
-        {e.status.unknown > 0 && <p className="mt-3 text-xs text-zinc-600">{e.status.unknown} older session{e.status.unknown === 1 ? '' : 's'} (recorded before TouchType stored tracking status) are not included in any eye figures, because earlier versions saved 100% when no tracking happened.</p>}
+        {e.status.unknown > 0 && <p className="mt-3 text-xs text-zinc-500">{e.status.unknown} older session{e.status.unknown === 1 ? '' : 's'} (recorded before TouchType stored tracking status) are not included in any eye figures, because earlier versions saved 100% when no tracking happened.</p>}
       </Card>
 
       {lessonRows.length > 0 && (

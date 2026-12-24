@@ -5,13 +5,14 @@
 import { mean } from '../engine/stats.js'
 import { codeLabel, FINGERS } from './keyboard.js'
 import { currentStreak, dayKey } from './goals.js'
+import { MIN_BEST_ACCURACY } from './records.js'
 
 const avg = (xs) => (xs.length ? mean(xs) : null)
 const num = (v) => typeof v === 'number' && Number.isFinite(v)
 
 export function summarizeHistory(sessions, now = new Date()) {
   const n = sessions.length
-  const wpms = sessions.map((s) => s.wpm).filter(num)
+  const wpms = sessions.filter((s) => (s.accuracy ?? 0) >= MIN_BEST_ACCURACY).map((s) => s.wpm).filter(num) // a fast run full of mistakes is not a best
   const cons = sessions.map((s) => s.consistency).filter(num)
   const last = sessions[n - 1] ?? null
   const recent = sessions.slice(-10)

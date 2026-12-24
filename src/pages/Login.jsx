@@ -84,7 +84,7 @@ export default function Login() {
     )
   }
 
-  const field = 'mt-1.5 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-white placeholder-zinc-600 outline-none transition-colors focus:border-emerald-500'
+  const field = 'mt-1.5 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-white placeholder-zinc-500 outline-none transition-colors focus:border-emerald-500'
   return (
     <div className="mx-auto max-w-sm px-6 py-16">
       <h1 className="text-4xl font-medium tracking-tight text-white">{isSignIn ? 'Sign in' : 'Create an account'}</h1>

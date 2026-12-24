@@ -86,7 +86,7 @@ export function Stat({ label, value, unit, hint, tone, className, decimals }) {
         {numeric ? (decimals ?? (Number.isInteger(value) ? 0 : 1)) === 0 ? Math.round(value) : value.toFixed(decimals ?? 1) : (value ?? '–')}
         {value != null && unit && <span className="ml-0.5 text-sm text-zinc-500">{unit}</span>}
       </p>
-      {hint && <p className="mt-0.5 text-xs text-zinc-600">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-zinc-500">{hint}</p>}
     </div>
   )
 }

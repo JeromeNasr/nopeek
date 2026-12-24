@@ -7,6 +7,8 @@
 // on the device.
 
 import { extractFeatures, meanLuma } from './landmarks.js'
+import { blockTelemetry } from './telemetry.js'
+import { canUseWebGL } from './webgl.js'
 
 const BASE = import.meta.env?.BASE_URL ?? '/'
 const WASM_PATH = `${BASE}mediapipe/wasm`
@@ -18,6 +20,8 @@ export const CAMERA_ERRORS = {
   'camera-busy': 'The camera is in use by another application. Close it and try again.',
   'camera-lost': 'The camera stopped providing video (unplugged or taken by another app).',
   'model-failed': 'The face-tracking model could not be loaded.',
+  'no-webgl': 'Eye tracking needs WebGL, which is switched off or not supported here. Turn on hardware (graphics) acceleration in your browser settings, restart the browser and try again.',
+  cancelled: 'Stopped before the camera was ready.',
   unsupported: 'This browser does not support camera access.',
 }
 
@@ -37,6 +41,7 @@ export class FaceTracker {
     this.stream = null
     this.landmarker = null
     this.running = false
+    this.stopped = false // set by stop(); a tracker is used once, so it also cancels a start in progress
     this.listeners = new Set()
     this.errorListeners = new Set()
     this.stats = { fps: 0, inferenceMs: 0, frames: 0, delegate: null, thread: 'main' }
@@ -67,6 +72,13 @@ export class FaceTracker {
     for (const cb of this.errorListeners) cb({ code, message: CAMERA_ERRORS[code] ?? String(detail), detail })
   }
 
+  /** Call after every await in start(): if stop() ran meanwhile, release what was just opened and give up. */
+  _checkCancelled() {
+    if (!this.stopped) return
+    this.stop()
+    throw { code: 'cancelled', message: CAMERA_ERRORS.cancelled }
+  }
+
   /** Opens the camera and loads the model. Rejects with {code, message}. */
   async start(videoEl = null) {
     if (this.running) return
@@ -81,6 +93,8 @@ export class FaceTracker {
       const code = classifyCameraError(err)
       throw { code, message: CAMERA_ERRORS[code], detail: err }
     }
+    // the permission prompt can stay open for minutes; the page may be long gone by the time it is answered
+    this._checkCancelled()
 
     const track = this.stream.getVideoTracks()[0]
     track?.addEventListener('ended', () => {
@@ -95,23 +109,32 @@ export class FaceTracker {
     try {
       await this.video.play()
     } catch (err) {
+      this._checkCancelled()
       this.stop()
       throw { code: 'camera-busy', message: CAMERA_ERRORS['camera-busy'], detail: err }
     }
+    this._checkCancelled()
 
     try {
       await this._startWorker()
     } catch {
-      // Workers unsupported or blocked: run on the main thread instead (slower for typing, still works)
+      this._checkCancelled()
+      // Workers unsupported, or no WebGL inside them: run on the main thread instead (slower, still works)
       this._stopWorker()
+      if (!canUseWebGL(document.createElement('canvas'))) {
+        this.stop()
+        throw { code: 'no-webgl', message: CAMERA_ERRORS['no-webgl'] }
+      }
       try {
         await this._loadModel()
       } catch (err) {
+        this._checkCancelled()
         this.stop()
         throw { code: 'model-failed', message: CAMERA_ERRORS['model-failed'], detail: err }
       }
     }
 
+    this._checkCancelled()
     this.running = true
     document.addEventListener('visibilitychange', this._onVisibility)
     this._schedule()
@@ -126,7 +149,8 @@ export class FaceTracker {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
       this.worker = w
       this._busy = false
-      const timer = setTimeout(() => reject(new Error('worker init timeout')), 30000)
+      this._abortWorker = () => reject(new Error('stopped')) // so a start in progress ends at once, not at the timeout
+      const timer = setTimeout(() => reject(new Error('worker init timeout')), 60000)
       w.onerror = (e) => {
         clearTimeout(timer)
         reject(e)
@@ -167,16 +191,20 @@ export class FaceTracker {
   _stopWorker() {
     this.worker?.terminate()
     this.worker = null
+    this._abortWorker?.()
+    this._abortWorker = null
     this._busy = false
   }
 
   async _loadModel() {
     // loaded lazily so the ~100 kB JS and ~4 MB model only cost users who enable tracking
+    blockTelemetry(window)
     const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision')
     const fileset = await FilesetResolver.forVisionTasks(WASM_PATH)
     const make = (delegate) =>
       FaceLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+        canvas: document.createElement('canvas'), // by default it may pick an OffscreenCanvas that has no WebGL here
         runningMode: 'VIDEO',
         numFaces: 1,
         outputFaceBlendshapes: true,
@@ -234,8 +262,15 @@ export class FaceTracker {
       const res = this.landmarker.detectForVideo(v, now)
       const lm = res.faceLandmarks?.[0]
       const matrix = res.facialTransformationMatrixes?.[0]?.data ?? null
+      this._failures = 0
       return lm ? extractFeatures(lm, matrix, v.videoWidth, v.videoHeight, res.faceBlendshapes?.[0]?.categories ?? null) : null
-    } catch {
+    } catch (err) {
+      // a model that throws on every frame must be reported, not shown as "no face"
+      this._failures = (this._failures ?? 0) + 1
+      if (this._failures === 8) {
+        this._fail('model-failed', err?.message)
+        this.stop()
+      }
       return null
     }
   }
@@ -268,6 +303,7 @@ export class FaceTracker {
       this._sampleBrightness(now)
       const t0 = performance.now()
       const features = this._detect(v, now)
+      if (!this.running) return
       const dt = performance.now() - t0
       this.stats.inferenceMs = this.stats.inferenceMs ? this.stats.inferenceMs * 0.9 + dt * 0.1 : dt
       this.stats.frames++
@@ -283,6 +319,7 @@ export class FaceTracker {
 
   /** Releases the camera (LED off), model and listeners' timers. Safe to call repeatedly. */
   stop() {
+    this.stopped = true
     this.running = false
     this._cancel()
     this._stopWorker()

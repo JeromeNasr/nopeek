@@ -15,7 +15,7 @@ import { playCue, playKey, playTick } from '../lib/sound.js'
 import { analyzeKeystrokes, attributePeeks } from '../training/analysis.js'
 import { FINGERS, ISO_ONLY_CODES, charToKey, profileFingerOfCode } from '../training/keyboard.js'
 import { evaluateRun } from '../training/lessons.js'
-import { previousBest, runKind } from '../training/records.js'
+import { awayMs, previousBest, runKind } from '../training/records.js'
 import { slowestWords } from '../training/slowWords.js'
 
 const MIN_RECORD_MS = 5000
@@ -86,7 +86,7 @@ function EyesUpHint() {
 function EyeErrorNotice() {
   const message = useEyeValue((e) => (e.settings.enabled && e.runtime.phase === 'error' ? e.runtime.error?.message ?? 'The camera could not be used.' : null))
   if (!message) return null
-  return <Notice tone="warn" className="mt-6" title="Eye tracking is unavailable">{message} You can keep typing – this run just won&apos;t measure keyboard-looking.</Notice>
+  return <Notice tone="warn" className="mt-6" title="Eye tracking is unavailable">{message} You can keep typing – this run just won&apos;t measure keyboard-looking. <button type="button" className="font-medium text-zinc-100 underline underline-offset-4" onClick={() => eye.start().catch(() => {})}>Try again</button></Notice>
 }
 
 /**
@@ -164,6 +164,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   const [focused, setFocused] = useState(true)
   const [outcome, setOutcome] = useState(null) // { engine, result, check, mistakes, peekCodes, saveStatus }
   const [metroOn, setMetroOn] = useState(false)
+  const [caps, setCaps] = useState(false)
   const inputRef = useRef(null)
   const surfaceRef = useRef(null)
   const guideRef = useRef(null)
@@ -188,7 +189,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     const r = sessions.slice(-10).map((s) => s.wpm).filter((v) => v > 0)
     return r.length >= 3 ? r.reduce((a, b) => a + b, 0) / r.length : null
   }, [sessions])
-  const bestWpm = useMemo(() => (sessions.length >= 3 ? Math.max(...sessions.map((s) => s.wpm)) : null), [sessions])
+  const bestWpm = useMemo(() => previousBest(sessions, runKind({ mode: meta.modeKey ?? meta.mode, lesson_id: meta.lessonId })), [sessions, meta])
   const ghostWpm = meta.mode === 'lesson' || prefs.ghost === 'off' ? null : prefs.ghost === 'best' ? bestWpm : avgWpm
   const guide = guideMode ?? (showKeyboard ? prefs.guide : 'off')
 
@@ -236,6 +237,8 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       .slice(0, 5)
     const peekCodes = Object.entries(analysis.peek?.keys ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([code, n]) => ({ code, n }))
     const tooShort = summary.durationMs < MIN_RECORD_MS || keystrokes < MIN_RECORD_KEYS
+    const away = lesson ? 0 : awayMs(engine.log, summary.durationMs)
+    const leftIt = !tooShort && away > 10000 && away > summary.durationMs * 0.3
     const runId = newId()
     const mode = meta.modeKey ?? meta.mode
     const words = summary.wordsCompleted
@@ -244,12 +247,14 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       runId,
       previousBest: previousBest(sessions, runKind({ mode, lesson_id: meta.lessonId })),
       engine, result: { ...summary, tracking }, check, mistakes, peekCodes, slow: slowestWords(engine.log, engine.words.slice(0, engine.wi + 1)),
-      saveStatus: tooShort ? 'Too short to record – runs need at least 5 seconds to count toward your stats.' : 'Saving…',
+      saveStatus: tooShort ? 'Too short to record – runs need at least 5 seconds to count toward your stats.'
+        : leftIt ? `Not recorded: nothing was typed for ${Math.round(away / 1000)} seconds of this run, so it would skew your stats.`
+        : 'Saving…',
     })
 
     mergeLayoutObservations(obs.current.pairs, obs.current.iso)
     obs.current = { pairs: {}, iso: false }
-    if (tooShort) return
+    if (tooShort || leftIt) return
 
     saveSession({
       id: runId,
@@ -275,6 +280,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     }).then((res) => {
       const saveStatus =
         res.cloud === 'saved' ? 'Saved to your account.'
+          : !res.stored ? 'Could not be saved: this browser\'s storage is full or blocked.'
           : res.cloud === 'signed-out' ? 'Saved on this device.'
           : res.cloud === 'error' ? 'Saved on this device; syncing to your account failed.'
           : 'Saved on this device.'
@@ -330,6 +336,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
   // ---- input -----------------------------------------------------------------
   const onKeyDown = useCallback((e) => {
     handled.current = false
+    if (e.key !== 'CapsLock') setCaps(Boolean(e.getModifierState?.('CapsLock'))) // same value: no re-render
     if (engine.finished) return
     if (e.isComposing || composing.current || e.key === 'Process' || e.key === 'Dead' || e.key === 'Unidentified') return
     if (e.key === 'Escape') {
@@ -389,6 +396,10 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     const onWindowKey = (e) => {
       if (document.activeElement === inputRef.current) return
       const el = document.activeElement
+      if (e.key === 'Escape' && (!el || el === document.body)) {
+        restart()
+        return
+      }
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return
       inputRef.current?.focus()
@@ -401,7 +412,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       clearFocusMode()
       clearTimeout(hesitateTimer.current)
     }
-  }, [engine])
+  }, [engine, restart])
 
   // optional metronome for rhythm drills: one tick per key at ~90% of your usual pace
   const metroMs = Math.round(60000 / (Math.max(15, (avgWpm ?? 30) * 0.9) * 5))
@@ -474,12 +485,16 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
           className="absolute left-0 top-0 h-px w-px opacity-0"
           autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false}
           onKeyDown={onKeyDown}
+          onKeyUp={(e) => { if (e.key === 'CapsLock') setCaps(e.getModifierState('CapsLock')) }}
+          onPaste={(e) => e.preventDefault()}
+          onDrop={(e) => e.preventDefault()}
           onInput={onInput}
           onCompositionStart={() => { composing.current = true }}
           onCompositionEnd={onCompositionEnd}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />
+        {caps && <p role="status" className="absolute -top-7 left-0 text-xs font-medium text-[color:var(--warn)]">Caps Lock is on</p>}
         <TypingArea ref={surfaceRef} engine={engine} focused={focused} onFocusRequest={() => inputRef.current?.focus()} ghostWpm={ghostWpm} ghostLabel={prefs.ghost === 'best' ? 'your best' : 'your average'} />
       </div>
 

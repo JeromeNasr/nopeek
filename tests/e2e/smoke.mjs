@@ -39,7 +39,7 @@ async function open({ width = 1280, height = 800, prefs = { theme: 'dusk', perf:
   ctx.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(base)) external.add(new URL(r.url()).origin) })
   return { ctx, page }
 }
-const go = async (page, path) => { await page.goto(base + path); await page.waitForSelector('main h1, .typing-word') }
+const go = async (page, path) => { await page.goto(base + path); await page.waitForSelector(path === '/' ? '.typing-word' : 'main h1, .typing-word') }
 const words = (page) => page.$$eval('.typing-word', (e) => e.map((x) => x.textContent))
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('touchtype.sessions.v1') || '[]'))
 const wake = async (page) => { await page.mouse.move(300, 400); await page.mouse.move(320, 420); await sleep(350) }
@@ -60,7 +60,7 @@ async function typePage() {
   const { ctx, page } = await open()
   await go(page, '/')
   await page.click('role=radio[name="25 words"]')
-  await typeRun(page, { slow: { 5: 330, 9: 330 } })
+  await typeRun(page, { ms: 75, slow: { 5: 330, 9: 330 } }) // clearly slower than the next run, which must be a new best
   await sleep(300)
   check('results survive a space typed out of habit', await page.locator('text=words per minute').count() === 1)
   for (let i = 0; i < 12; i++) { await page.keyboard.type(' '); await sleep(120) }
@@ -144,6 +144,65 @@ async function phoneWidth() {
   await phone.ctx.close()
 }
 
+/** Eye tracking start and stop, with Chromium's built-in fake camera (no face in it). */
+async function camera() {
+  const cam = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+  const ctx = await cam.newContext({ permissions: ['camera'], serviceWorkers: 'block' })
+  await ctx.addInitScript(() => {
+    window.streams = []
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    // a permission prompt that takes 2.5 s to answer, longer than leaving the page takes to release the camera
+    navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => setTimeout(r, window.promptMs ?? 0)); const s = await open(c); window.streams.push(s); return s }
+  })
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => problems.push(e.message))
+  const live = () => page.evaluate(() => window.streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length)
+  await go(page, '/setup')
+  await page.evaluate(() => { window.promptMs = 5000 })
+  await page.click('text=Turn on & calibrate')
+  check('starting the camera says so', await page.locator('text=Starting camera…').count() >= 1)
+  await page.click('nav >> text=Progress'); await sleep(6000)
+  check('leaving while the camera starts leaves it off', await live() === 0, `${await live()} live`)
+  await page.evaluate(() => { window.promptMs = 0 })
+  await page.click('nav[aria-label=Main] >> [aria-label=Settings]'); await page.click('text=Turn on & calibrate')
+  await page.waitForSelector('text=/step|position|Sit|face/i >> visible=true', { timeout: 20000 }); await page.waitForFunction(() => window.streams.length > 1)
+  await sleep(1500)
+  check('the camera can be started again afterwards', await live() === 1, `${await live()} live`)
+  await cam.close()
+
+  const old = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+  const p2 = await (await old.newContext({ permissions: ['camera'], serviceWorkers: 'block' })).newPage()
+  await p2.addInitScript(() => { // a computer without WebGL
+    delete window.Worker
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : get.call(this, kind, ...a) }
+  })
+  await go(p2, '/setup'); await p2.click('text=Turn on & calibrate')
+  await p2.waitForSelector('text=Eye tracking needs WebGL', { timeout: 15000 })
+  check('without WebGL, eye tracking explains what to do', true)
+  await old.close()
+}
+
+async function safeguards() {
+  const { ctx, page } = await open()
+  await go(page, '/')
+  await page.click('role=radio[name="25 words"]')
+  await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.includes('sessions')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v) } })
+  await typeRun(page, { ms: 60 })
+  await page.waitForSelector('text=Could not be saved')
+  check('a full browser storage is reported, not hidden', true)
+  await go(page, '/'); await page.locator('textarea[aria-label="Typing input"]').focus()
+  const caps = (on) => page.evaluate((v) => document.querySelector('textarea[aria-label="Typing input"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true, modifierCapsLock: v })), on)
+  await caps(true); await page.waitForSelector('text=Caps Lock is on'); await caps(false)
+  await page.waitForSelector('text=Caps Lock is on', { state: 'detached' })
+  check('Caps Lock warning appears and goes away', true)
+  await go(page, '/setup'); page.on('dialog', (d) => d.accept())
+  await page.evaluate(() => scrollTo(0, 1e5)); await page.click('text=Reset keyboard & preferences')
+  check('resetting preferences resets the theme', await page.evaluate(() => document.documentElement.dataset.theme === 'paper' && !localStorage.getItem('touchtype.prefs.v2')))
+  await go(page, '/no-such-page'); check('unknown addresses link home', await page.locator('text=Go to the typing test').count() === 1)
+  await ctx.close()
+}
+
 async function offline() {
   const off = await open({ sw: 'allow' })
   await go(off.page, '/')
@@ -158,7 +217,7 @@ async function offline() {
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), offline()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

@@ -41,12 +41,13 @@ Set these in the host's project settings and redeploy; they are built into the s
 | Variable | Effect |
 |---|---|
 | `VITE_FEEDBACK_URL` | Adds a "Send feedback" link to the footer, e.g. a Google Form or Tally form (https only). |
-| `VITE_SOURCE_URL` | Adds a "source" link to the footer, e.g. your GitHub repository (https only). |
+| `VITE_SOURCE_URL` | The "source" link in the footer (https only). On Vercel it defaults to the GitHub repository being deployed. |
+| `VITE_SITE_URL` | The site's address, used for the preview picture when someone shares a link. On Vercel it defaults to the production address. |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Turns accounts and cloud sync on. Follow the checklist below first. |
 
 ## Licence
 TouchType includes Monkeytype code under GPL-3.0. Publishing the site gives visitors the compiled program, so you must
-offer them the source code: keep the GitHub repository public and set `VITE_SOURCE_URL` to it.
+offer them the source code: keep the GitHub repository public. On hosts other than Vercel, also set `VITE_SOURCE_URL` to it.
 
 ## Before turning accounts on
 1. Resume the Supabase project (it was paused when last checked).

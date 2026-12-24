@@ -2,6 +2,10 @@
 // Receives ImageBitmaps (transferred, zero-copy), returns the small feature vector only.
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { extractFeatures, meanLuma } from './landmarks.js'
+import { blockTelemetry } from './telemetry.js'
+import { canUseWebGL } from './webgl.js'
+
+blockTelemetry(self)
 
 let landmarker = null
 let avgMs = 0
@@ -21,6 +25,8 @@ console.error = (...args) => {
 // CPU (XNNPACK) only: 15-30 ms per frame, and identical behaviour on every machine. The GPU
 // delegate inside a worker depends on the browser's WebGL-in-worker support and can fail silently.
 async function init({ wasmPath, model }) {
+  // Even on the CPU, MediaPipe hands frames over through WebGL. Without it every frame would fail later on.
+  if (!canUseWebGL(new OffscreenCanvas(1, 1))) throw new Error('no-webgl')
   const fileset = await FilesetResolver.forVisionTasks(wasmPath, true) // ES-module Wasm loader: required in a module worker
   landmarker = await FaceLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: model, delegate: 'CPU' },

@@ -1,6 +1,6 @@
 // User preferences for the typing experience (device-local, external store).
 import { useSyncExternalStore } from 'react'
-import { readJSON, writeJSON } from '../data/localStore.js'
+import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
 
 export const THEMES = { paper: 'Paper', dusk: 'Dusk', moss: 'Moss' }
 const LEGACY_THEMES = { ink: 'dusk', midnight: 'dusk' }
@@ -57,6 +57,14 @@ export function getPrefs() {
 export function setPrefs(patch) {
   prefs = { ...prefs, ...patch }
   writeJSON('prefs.v2', prefs)
+  apply()
+  for (const l of listeners) l()
+}
+
+/** Back to the defaults (and to following the system's light or dark setting). */
+export function resetPrefs() {
+  removeKey('prefs.v2')
+  prefs = { ...DEFAULT_PREFS, theme: systemTheme }
   apply()
   for (const l of listeners) l()
 }

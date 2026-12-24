@@ -73,3 +73,16 @@ export function practiceCalendar(sessions, { weeks = 20, now = new Date() } = {}
   }
   return out
 }
+
+const AWAY_GAP_MS = 7000
+
+/** Time in a run spent not typing at all: pauses over 7 s, including at the end of a timed test. */
+export function awayMs(log, durationMs) {
+  let last = 0
+  let away = 0
+  for (const t of [...log.map((k) => k.t), durationMs]) {
+    if (t - last > AWAY_GAP_MS) away += t - last
+    last = t
+  }
+  return away
+}

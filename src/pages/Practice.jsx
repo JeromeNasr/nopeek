@@ -4,7 +4,7 @@ import SessionRunner from '../components/SessionRunner.jsx'
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../components/ui.jsx'
 import { useTraining } from '../data/trainingContext.js'
 import { generatePracticeWords } from '../training/generator.js'
-import { FINGERS, FINGER_OF_CODE, FINGER_ORDER } from '../training/keyboard.js'
+import { FINGERS, FINGER_OF_CODE, FINGER_ORDER, profileFingerOfCode } from '../training/keyboard.js'
 import { specFromParams, specToParams } from '../training/practiceSpec.js'
 import { noPeekBest } from '../training/records.js'
 
@@ -47,7 +47,7 @@ function Runner({ spec }) {
 
 export default function Practice() {
   const [params, setParams] = useSearchParams()
-  const { rec, loading, sessions } = useTraining()
+  const { rec, loading, sessions, profile } = useTraining()
   const [keysInput, setKeysInput] = useState('')
   const spec = useMemo(() => specFromParams(params), [params])
 
@@ -123,7 +123,7 @@ export default function Practice() {
           <p className="mt-1 text-sm text-zinc-500">Words that lean on one finger's keys.</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {FINGER_ORDER.filter((f) => f !== 'lt' && f !== 'rt').map((f) => (
-              <Button key={f} variant="secondary" size="sm" onClick={() => start({ kind: 'finger', fingerCodes: Object.keys(FINGER_OF_CODE).filter((c) => FINGER_OF_CODE[c] === f), label: `${FINGERS[f].label} drill` })}>{FINGERS[f].short}</Button>
+              <Button key={f} variant="secondary" size="sm" onClick={() => start({ kind: 'finger', fingerCodes: Object.keys(FINGER_OF_CODE).filter((c) => profileFingerOfCode(profile, c) === f), label: `${FINGERS[f].label} drill` })}>{FINGERS[f].short}</Button>
             ))}
           </div>
         </Card>

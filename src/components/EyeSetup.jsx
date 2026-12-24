@@ -78,7 +78,7 @@ function Overlay({ step, title, hint, onCancel, cancelLabel = 'Cancel', children
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center pt-5" aria-hidden="true">
           <ol className="flex items-center gap-3 text-xs">
             {STEPS.map((s, i) => (
-              <li key={s} className={cx('flex items-center gap-2', i === idx ? 'text-zinc-100' : i < idx ? 'text-emerald-400' : 'text-zinc-600')}>
+              <li key={s} className={cx('flex items-center gap-2', i === idx ? 'text-zinc-100' : i < idx ? 'text-emerald-400' : 'text-zinc-500')}>
                 <span className={cx('h-1.5 w-1.5 rounded-full', i <= idx ? 'bg-current' : 'bg-zinc-700')} />
                 {s}
                 {i < STEPS.length - 1 && <span className="ml-1 h-px w-6 bg-zinc-800" />}
@@ -190,7 +190,7 @@ function ScreenPhase({ onDone, onCancel }) {
           <span className={cx('rounded-full bg-emerald-400 transition-all duration-300', settling ? 'h-6 w-6' : 'h-3.5 w-3.5')} />
         </div>
       </div>
-      <p className="absolute inset-x-0 bottom-14 text-center text-xs text-zinc-600">{i + 1} of {SCREEN_DOTS.length}</p>
+      <p className="absolute inset-x-0 bottom-14 text-center text-xs text-zinc-500">{i + 1} of {SCREEN_DOTS.length}</p>
       <FaceWarning />
     </Overlay>
   )
@@ -495,7 +495,7 @@ function LiveCheck({ onQuickCheck }) {
         {msg && <p role="status" className="mt-2 text-xs text-zinc-400">{msg}</p>}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
         <span>{s.runtime.fps ? `${s.runtime.fps.toFixed(0)} fps` : '–'} · {s.runtime.inferenceMs ? `${s.runtime.inferenceMs.toFixed(0)} ms per frame` : '–'} · {s.runtime.thread === 'worker' ? 'background thread' : 'main thread'}</span>
         <button type="button" className="underline hover:text-zinc-400" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(eye.diagnostics(), null, 1)); setMsg('Diagnostics copied (numbers only, no images).') } catch { setMsg('Could not copy to the clipboard.') } }}>copy diagnostics</button>
       </div>
@@ -517,7 +517,8 @@ export default function EyeSetup() {
     // cancelled before any usable calibration exists: switch the camera off straight away
     if (!eye.getSnapshot().calibrated) eye.setSettings({ enabled: false })
   }, [])
-  useEffect(() => () => { eye.setMode('idle') }, [])
+  const hold = useRef(null)
+  useEffect(() => () => { hold.current?.(); eye.setMode('idle') }, [])
   // Hold the camera for the whole flow (calibration or check); it is released a few
   // seconds after the flow ends unless something else (the live view) still uses it.
   const inFlow = step !== 'idle'
@@ -527,13 +528,17 @@ export default function EyeSetup() {
     setError(null)
     unlockAudio()
     eye.setSettings({ enabled: true })
+    const release = (hold.current = eye.acquire()) // let go on unmount: leaving while the camera starts must switch it off
     try {
       await eye.start()
+      if (eye.getSnapshot().runtime.phase !== 'running') return // left or switched off meanwhile
       eye.setMode('positioning')
       setStep('position')
     } catch (e) {
       setError(e.message ?? String(e))
       eye.setSettings({ enabled: false })
+    } finally {
+      release()
     }
   }
 
@@ -548,6 +553,7 @@ export default function EyeSetup() {
 
   const level = s.profile?.quality?.level
   const running = s.runtime.phase === 'running'
+  const starting = s.runtime.phase === 'starting'
   const statusText = !s.settings.enabled
     ? 'Off'
     : s.calibrated
@@ -576,13 +582,14 @@ export default function EyeSetup() {
       <section className="card p-6" aria-labelledby="eye-h">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-xl">
-            <h3 id="eye-h" className="text-lg font-medium text-white">Eye tracking</h3>
+            <h2 id="eye-h" className="text-xl font-medium text-white">Eye tracking</h2>
             <p className="mt-1 text-sm text-zinc-400">Notices when you look down at your keyboard while typing. Everything runs in this browser tab: no video, images or face data are ever uploaded or saved.</p>
           </div>
           <span className={cx('rounded-full px-3 py-1 text-xs', s.calibrated && s.settings.enabled ? 'bg-emerald-400/15 text-emerald-400' : 'bg-zinc-800 text-zinc-400')}>{statusText}</span>
         </div>
 
-        {error && <Notice tone="bad" className="mt-4" title="Could not start the camera">{error}</Notice>}
+        {starting && <p role="status" className="mt-4 text-sm text-zinc-400">Allow the camera if your browser asks. The first time also downloads the face model (about 18 MB), which can take a moment.</p>}
+        {error && <Notice tone="bad" className="mt-4" title="Eye tracking could not start">{error}</Notice>}
         {s.runtime.phase === 'error' && step === 'idle' && <Notice tone="warn" className="mt-4">{s.runtime.error?.message}</Notice>}
 
         {s.profile?.quality && step === 'idle' && (
@@ -594,7 +601,7 @@ export default function EyeSetup() {
         {s.live.drift > 0.3 && running && <Notice tone="warn" className="mt-4">Your posture seems to have changed since calibration. Use “I moved – re-centre” below if it gets things wrong.</Notice>}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button onClick={begin}>{s.calibrated ? 'Recalibrate' : s.profile ? 'Calibrate again' : 'Turn on & calibrate'}</Button>
+          <Button onClick={begin} disabled={starting}>{starting ? 'Starting camera…' : s.calibrated ? 'Recalibrate' : s.profile ? 'Calibrate again' : 'Turn on & calibrate'}</Button>
           {s.settings.enabled && <Button variant="ghost" onClick={() => eye.setSettings({ enabled: false })}>Turn off</Button>}
           {!s.settings.enabled && s.calibrated && <Button variant="secondary" onClick={() => eye.setSettings({ enabled: true })}>Turn on</Button>}
         </div>

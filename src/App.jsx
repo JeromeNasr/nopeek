@@ -126,13 +126,13 @@ function Shell() {
                 <Route path="/type" element={<Navigate to="/" replace />} />
                 <Route path="/dashboard" element={<Navigate to="/analyze" replace />} />
                 <Route path="/calibrate" element={<Navigate to="/setup" replace />} />
-                <Route path="*" element={<div className="mx-auto max-w-xl px-6 py-24 text-center"><h1 className="text-2xl font-semibold text-white">Page not found</h1></div>} />
+                <Route path="*" element={<div className="mx-auto max-w-xl px-6 py-24 text-center"><h1 className="text-2xl font-semibold text-white">Page not found</h1><p className="mt-3 text-sm text-zinc-400">That address doesn&apos;t exist. <NavLink to="/" className="text-zinc-100 underline underline-offset-4">Go to the typing test</NavLink></p></div>} />
               </Routes>
             </div>
           </Suspense>
         </ErrorBoundary>
       </main>
-      <footer className="chrome mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-2 px-6 py-6 text-xs text-zinc-600">
+      <footer className="chrome mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-2 px-6 py-6 text-xs text-zinc-500">
         <NavLink to="/setup#privacy" className="hover:text-zinc-400">Your camera never leaves this device · privacy</NavLink>
         <span>
           {SITE.feedbackUrl && <><a className="underline hover:text-zinc-400" href={SITE.feedbackUrl} target="_blank" rel="noreferrer">Send feedback</a> · </>}

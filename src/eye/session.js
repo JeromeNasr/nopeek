@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = { enabled: false, sensitivity: 'balanced', showPreview:
 
 const PUSH_INTERVAL_MS = 120
 const RELEASE_DELAY_MS = 3000
+const HIDDEN_RELEASE_MS = 20000 // a tab in the background gives the camera back (light off, free for video calls)
 
 function emptyLive() {
   return { state: STATE.UNAVAILABLE, label: 'none', score: null, pKeyboard: null, confidence: 0, reason: null, cause: null, candidate: null, since: null, drift: 0, z: null }
@@ -51,6 +52,16 @@ class EyeSession {
     this._starting = null
     this.snapshot = this._buildSnapshot()
     this._rebuildGaze()
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this._onVisibility())
+  }
+
+  _onVisibility() {
+    clearTimeout(this._hiddenTimer)
+    if (document.hidden) {
+      this._hiddenTimer = setTimeout(() => {
+        if (document.hidden && this.mode === 'idle' && !this._capture) this.stop()
+      }, HIDDEN_RELEASE_MS)
+    } else if (this.consumers > 0 && this.settings.enabled && this.runtime.phase === 'off') this.start().catch(() => {})
   }
 
   /**
@@ -241,31 +252,37 @@ class EyeSession {
     const tracker = this.tracker
     tracker.onFrame((f) => this._onFrame(f))
     tracker.onError((e) => {
+      if (this.tracker !== tracker) return
       this.runtime = { ...this.runtime, phase: 'error', error: e }
       this.live = emptyLive()
       this._emit()
     })
-    this._starting = tracker
+    // stop() may replace or drop this tracker while it starts; a stale start must not touch the state
+    const starting = (this._starting = tracker
       .start()
       .then(() => {
+        if (this.tracker !== tracker) return
         this.runtime = { ...this.runtime, phase: 'running', error: null, delegate: tracker.stats.delegate }
         this._emit()
       })
       .catch((err) => {
+        if (this.tracker !== tracker) return
         this.tracker = null
         this.runtime = { ...this.runtime, phase: 'error', error: { code: err.code ?? 'unsupported', message: err.message ?? String(err) } }
         this._emit()
         throw err
       })
       .finally(() => {
-        this._starting = null
-      })
-    return this._starting
+        if (this._starting === starting) this._starting = null
+      }))
+    return starting
   }
 
   stop() {
-    this.tracker?.stop()
+    const old = this.tracker
     this.tracker = null
+    this._starting = null
+    old?.stop()
     this.runtime = { ...this.runtime, phase: 'off', error: null, fps: 0 }
     this.live = emptyLive()
     this.issues = []

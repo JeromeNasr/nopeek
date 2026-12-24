@@ -58,12 +58,12 @@ export default function Learn() {
                       <Link
                         to={`/learn/${l.id}`}
                         className={cx('card-hover flex h-full items-start justify-between gap-3 rounded-lg border p-4',
-                          isNext ? 'border-emerald-500/50 bg-emerald-500/[0.06]' : 'border-zinc-800 bg-zinc-900', !p.unlocked && 'opacity-60')}
+                          isNext ? 'border-emerald-500/50 bg-emerald-500/[0.06]' : 'border-zinc-800 bg-zinc-900', !p.unlocked && 'border-dashed')}
                       >
                         <div>
                           <p className="text-sm font-medium text-zinc-100"><span className="text-zinc-500">{l.id}</span> {l.title}</p>
                           <p className="mt-1 text-xs text-zinc-500">{l.summary}</p>
-                          <p className="mt-2 text-xs text-zinc-600">Target {l.pass.minAccuracy}% · {l.pass.minWpm} WPM{p.attempts ? ` · best ${Math.round(p.bestWpm)} WPM / ${Math.round(p.bestAccuracy)}%` : ''}</p>
+                          <p className="mt-2 text-xs text-zinc-500">Target {l.pass.minAccuracy}% · {l.pass.minWpm} WPM{p.attempts ? ` · best ${Math.round(p.bestWpm)} WPM / ${Math.round(p.bestAccuracy)}%` : ''}</p>
                         </div>
                         <div className="shrink-0">
                           {p.passed ? <Badge tone="good">Passed</Badge> : isNext ? <Badge tone="info">Next</Badge> : !p.unlocked ? <Badge>Test out</Badge> : <Badge>Open</Badge>}

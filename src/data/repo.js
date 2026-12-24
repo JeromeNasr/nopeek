@@ -31,7 +31,7 @@ export function readLocalSessions() {
 /** Old runs shrink to their result (about 0.5 kB), so years of history and bests fit in the browser. */
 export function compactOldSessions(list, keep = KEEP_DETAIL) {
   if (list.length <= keep) return list
-  const cut = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[keep - 1].created_at
+  const cut = keep === 0 ? '\uffff' : [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[keep - 1].created_at
   return list.map((s) => {
     if (s.created_at >= cut || (!s.analysis && !s.wpm_history)) return s
     const small = { ...s, analysis: null, wpm_history: null }
@@ -44,8 +44,13 @@ export function compactOldSessions(list, keep = KEEP_DETAIL) {
 }
 
 function writeLocalSessions(list) {
+  // storage full: give up the key-by-key detail of older runs before giving up a result
+  return [KEEP_DETAIL, 60, 0].some((keep) => writeJSON(SESSIONS_KEY, trimSessions(list, keep)))
+}
+
+function trimSessions(list, keep) {
   // keep newest; drop oldest already-synced records first if over the cap
-  let out = compactOldSessions(list)
+  let out = compactOldSessions(list, keep)
   if (out.length > MAX_LOCAL) {
     const sorted = [...out].sort((a, b) => a.created_at.localeCompare(b.created_at))
     const excess = out.length - MAX_LOCAL
@@ -54,7 +59,7 @@ function writeLocalSessions(list) {
     for (const s of sorted) if (drop.size < excess) drop.add(s.id)
     out = out.filter((s) => !drop.has(s.id))
   }
-  return writeJSON(SESSIONS_KEY, out)
+  return out
 }
 
 // ---- mapping -----------------------------------------------------------------
@@ -151,20 +156,21 @@ async function insertRow(supabase, rec, userId) {
 
 /**
  * Saves a finished session. Always stored locally; synced when signed in.
- * @returns {{ record, cloud: 'saved'|'local-only'|'signed-out'|'error', error?: string }}
+ * `stored` is false when the browser refused to store it (storage full or blocked).
+ * @returns {{ record, stored: boolean, cloud: 'saved'|'local-only'|'signed-out'|'error', error?: string }}
  */
 export async function saveSession(rec) {
   const { user, supabase } = await cloudContext()
   const record = { ...rec, user_id: user?.id ?? null, synced: false }
   const list = readLocalSessions()
   list.push(record)
-  writeLocalSessions(list)
-  if (!isCloudConfigured) return { record, cloud: 'local-only' }
-  if (!user) return { record, cloud: 'signed-out' }
+  const stored = writeLocalSessions(list)
+  if (!isCloudConfigured) return { record, stored, cloud: 'local-only' }
+  if (!user) return { record, stored, cloud: 'signed-out' }
   const error = await insertRow(supabase, record, user.id)
-  if (error) return { record, cloud: 'error', error: error.message }
+  if (error) return { record, stored, cloud: 'error', error: error.message }
   markSynced([record.id])
-  return { record: { ...record, synced: true }, cloud: 'saved' }
+  return { record: { ...record, synced: true }, stored, cloud: 'saved' }
 }
 
 function markSynced(ids) {

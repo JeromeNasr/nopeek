@@ -8,6 +8,7 @@ import { eye } from '../eye/session.js'
 import { useTraining } from '../data/trainingContext.js'
 import { removeKey } from '../data/localStore.js'
 import { cx } from '../lib/cx.js'
+import { resetPrefs } from '../lib/prefs.js'
 import { downloadBackup, restoreBackup } from '../lib/backup.js'
 
 const SECTIONS = [
@@ -29,12 +30,12 @@ function Privacy() {
   }
   return (
     <Card className="p-6">
-      <h3 className="text-lg font-medium text-white">Privacy &amp; data</h3>
+      <h2 className="text-xl font-medium text-white">Privacy &amp; data</h2>
       <ul className="mt-3 space-y-2 text-sm text-zinc-400">
         <li><strong className="font-medium text-zinc-200">Camera video never leaves your device.</strong> Face tracking runs inside this tab with a model served by TouchType itself. No frames, images or face landmarks are uploaded, recorded or stored.</li>
         <li><strong className="font-medium text-zinc-200">On this device only:</strong> your eye calibration (a few hundred numbers, no images) and settings.</li>
         <li><strong className="font-medium text-zinc-200">With your sessions</strong> (on this device, and in your account when signed in): speed, accuracy, per-key error and timing counts, and eye-tracking totals such as time on screen and number of looks down.</li>
-        <li>The camera is only on while a typing page or this page is open with eye tracking turned on.</li>
+        <li>The camera is only on while a typing page or this page is open with eye tracking turned on. It switches off when the tab has been in the background for 20 seconds.</li>
       </ul>
       <div className="mt-5 rounded-lg bg-zinc-950/40 p-4">
         <p className="text-sm font-medium text-zinc-200">Back up your progress</p>
@@ -57,7 +58,7 @@ function Privacy() {
       <div className="mt-5 flex flex-wrap gap-2">
         <Button variant="danger" size="sm" onClick={() => wipe('eye calibration', () => eye.clearCalibration())}>Delete calibration</Button>
         <Button variant="danger" size="sm" onClick={() => wipe('locally saved sessions', () => removeKey('sessions.v1'))}>Delete local sessions</Button>
-        <Button variant="danger" size="sm" onClick={() => wipe('keyboard setup, goals and preferences', () => ['keyboard.v1', 'goals.v1', 'layoutObs.v1', 'test.settings', 'prefs.v1'].forEach(removeKey))}>Reset keyboard &amp; preferences</Button>
+        <Button variant="danger" size="sm" onClick={() => wipe('keyboard setup, goals and preferences', () => { ['keyboard.v1', 'goals.v1', 'layoutObs.v1', 'test.settings'].forEach(removeKey); resetPrefs() })}>Reset keyboard &amp; preferences</Button>
       </div>
       {msg && <p role="status" className="mt-3 text-sm text-emerald-400">{msg}</p>}
     </Card>
@@ -109,7 +110,7 @@ export default function Setup() {
           <section id="eye" className="scroll-mt-6"><EyeSetup /></section>
           <section id="typing" className="scroll-mt-6">
             <Card className="p-6">
-              <h3 className="text-lg font-medium text-white">Typing</h3>
+              <h2 className="text-xl font-medium text-white">Typing</h2>
               <PrefsPanel className="mt-2" />
             </Card>
           </section>

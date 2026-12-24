@@ -49,7 +49,7 @@ export default function KeyboardSetup() {
   const select = 'mt-1.5 block w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-600'
   return (
     <Card className="p-6">
-      <h3 className="text-lg font-medium text-white">Keyboard</h3>
+      <h2 className="text-xl font-medium text-white">Keyboard</h2>
       <p className="mt-1 max-w-xl text-sm text-zinc-400">Lessons, the on-screen map and finger hints follow the keyboard you choose here. Browsers can&apos;t detect your keyboard&apos;s size or shape, so pick them once.</p>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-3">

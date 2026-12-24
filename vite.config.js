@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { env } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -28,8 +29,31 @@ function serviceWorkerManifest() {
   }
 }
 
+// Vercel tells the build its own address and repository, so link previews and the "source" link work without
+// any setup. VITE_SITE_URL and VITE_SOURCE_URL override them (and are how other hosts provide them).
+const siteUrl = (env.VITE_SITE_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/+$/, '')
+if (!env.VITE_SOURCE_URL && env.VERCEL_GIT_PROVIDER === 'github' && env.VERCEL_GIT_REPO_OWNER && env.VERCEL_GIT_REPO_SLUG) {
+  env.VITE_SOURCE_URL = `https://github.com/${env.VERCEL_GIT_REPO_OWNER}/${env.VERCEL_GIT_REPO_SLUG}`
+}
+
+/** Preview card for shared links. Sites that show previews need absolute addresses. */
+function linkPreview() {
+  const meta = (key, content, attr = 'property') => ({ tag: 'meta', attrs: { [attr]: key, content }, injectTo: 'head' })
+  return {
+    name: 'touchtype-link-preview',
+    transformIndexHtml: () => (!/^https:\/\/[\w.-]+$/.test(siteUrl) ? [] : [
+      meta('og:url', `${siteUrl}/`),
+      meta('og:image', `${siteUrl}/og.png`),
+      meta('og:image:width', '1200'),
+      meta('og:image:height', '630'),
+      meta('og:image:alt', 'TouchType: learn to type without looking down'),
+      meta('twitter:card', 'summary_large_image', 'name'),
+    ]),
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorkerManifest()],
+  plugins: [react(), tailwindcss(), linkPreview(), serviceWorkerManifest()],
   resolve: {
     alias: {
       // lets the unmodified, vendored Monkeytype files resolve their package imports

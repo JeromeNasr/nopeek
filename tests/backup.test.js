@@ -31,4 +31,12 @@ describe('backup and restore', () => {
     expect(s.dump()).toEqual({ 'touchtype.a': '1' })
     expect(validateBackup(null).ok).toBe(false)
   })
+  it('puts everything back when the browser has no room for the backup', () => {
+    const s = fakeStorage({ keep: 'me', 'touchtype.sessions.v1': '[1]', 'touchtype.prefs.v2': '{}' })
+    const set = s.setItem
+    s.setItem = (k, v) => { if (v.length > 50) throw new Error('QuotaExceededError'); set(k, v) }
+    const big = JSON.stringify({ app: 'touchtype', version: 1, data: { 'touchtype.goals.v1': '[]', 'touchtype.sessions.v1': JSON.stringify('x'.repeat(100)) } })
+    expect(restoreBackup(big, s).ok).toBe(false)
+    expect(s.dump()).toEqual({ keep: 'me', 'touchtype.sessions.v1': '[1]', 'touchtype.prefs.v2': '{}' })
+  })
 })

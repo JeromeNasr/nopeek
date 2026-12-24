@@ -49,8 +49,8 @@ function Below() {
         {plan.steps.map((s, i) => (
           <li key={s.id}>
             <Link to={actionTo(s.action)} className="group flex items-baseline gap-2 py-1 text-sm">
-              <span className={cx('font-mono text-xs', s.done ? 'text-emerald-400' : 'text-zinc-600')}>{s.done ? '✓' : i + 1}</span>
-              <span className={cx('truncate', s.done ? 'text-zinc-600 line-through' : 'text-zinc-300 group-hover:text-white')}>{s.title}</span>
+              <span className={cx('font-mono text-xs', s.done ? 'text-emerald-400' : 'text-zinc-500')}>{s.done ? '✓' : i + 1}</span>
+              <span className={cx('truncate', s.done ? 'text-zinc-500 line-through' : 'text-zinc-300 group-hover:text-white')}>{s.title}</span>
             </Link>
           </li>
         ))}
@@ -105,6 +105,7 @@ export default function Test() {
 
   return (
     <div className="mx-auto max-w-4xl px-6 pb-16 pt-4 sm:pt-10">
+      <h1 className="sr-only">Typing test</h1>
       <div className="chrome mb-14 flex flex-col items-center gap-3" aria-label="Test options">
         <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
           <Seg label="Test length" value={lengthId} onChange={pickLength} options={lengthOptions} wrap={false} />
@@ -134,7 +135,7 @@ export default function Test() {
         <div className="chrome mx-auto mb-10 max-w-2xl">
           <label htmlFor="custom-text" className="text-sm text-zinc-300">Your text</label>
           <textarea id="custom-text" value={draft} onChange={(e) => setDraft(e.target.value)} rows={4}
-            className="mt-2 w-full rounded-xl bg-zinc-900 p-3 font-serif text-base text-zinc-100 outline-none placeholder:text-zinc-600 focus:ring-1 focus:ring-emerald-500"
+            className="mt-2 w-full rounded-xl bg-zinc-900 p-3 font-serif text-base text-zinc-100 outline-none placeholder:text-zinc-500 focus:ring-1 focus:ring-emerald-500"
             placeholder="Paste or write anything. Curly quotes and long dashes are converted to keys you can type." />
           <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
             <span>{parseCustomText(draft).length} words</span>

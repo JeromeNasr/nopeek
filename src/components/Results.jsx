@@ -163,7 +163,7 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
                 <span className="text-zinc-300"><span className={cx('mr-2 font-mono', c.ok ? 'text-emerald-400' : 'text-[color:var(--bad)]')}>{c.ok ? '✓' : '×'}</span>{c.label}</span>
                 <span className="font-mono tabular-nums text-zinc-200">
                   {c.actual == null ? '–' : typeof c.actual === 'number' ? Math.round(c.actual * 10) / 10 : c.actual}{c.unit}
-                  <span className="text-zinc-600"> / {c.target}{c.unit}</span>
+                  <span className="text-zinc-500"> / {c.target}{c.unit}</span>
                 </span>
               </li>
             ))}
@@ -195,7 +195,7 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         {actions}
         <Button variant="ghost" onClick={() => downloadShareCard({ ...r, headline }).catch(() => {})} title="Save this result as a picture">Save as image</Button>
-        {saveStatus && <span className="ml-auto text-xs text-zinc-600">{saveStatus}</span>}
+        {saveStatus && <span className="ml-auto text-xs text-zinc-500">{saveStatus}</span>}
       </div>
     </div>
   )
