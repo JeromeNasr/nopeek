@@ -3,7 +3,7 @@ import {
   LAYOUT_IDS, LAYOUTS, charToKey, codeToChar, fingerForChar, fingerOfCode, profileFingerForChar,
   normalizeProfile, scoreLayouts, suggestLayout, layoutFromLayoutMap, FINGER_OF_CODE, HOME_CODES, codeLabel,
 } from '../src/training/keyboard.js'
-import { LESSONS, STAGES, computeProgress, evaluateRun, LESSON_BY_ID } from '../src/training/lessons.js'
+import { localizeLesson, LESSONS, STAGES, computeProgress, evaluateRun, LESSON_BY_ID } from '../src/training/lessons.js'
 import { generateLessonWords, generatePracticeWords, charsForCodes } from '../src/training/generator.js'
 import { aggregateAnalyses, analyzeKeystrokes, areAdjacent, detectWeaknesses, weaknessTrend, wilsonLower } from '../src/training/analysis.js'
 import { buildRecommendations } from '../src/training/recommender.js'
@@ -139,13 +139,33 @@ describe('curriculum', () => {
 
 describe('exercise generation', () => {
   it('lesson text only uses the lesson keys (for every layout)', () => {
-    for (const layout of ['qwerty-us', 'dvorak', 'colemak', 'azerty-fr', 'qwertz-de']) {
-      for (const l of LESSONS.filter((x) => x.source === 'keys' || x.source === 'digits')) {
-        const allowed = new Set(charsForCodes(layout, l.keys))
+    for (const layout of LAYOUT_IDS) {
+      for (const base of LESSONS.filter((x) => x.source === 'keys' || x.source === 'digits')) {
+        const l = localizeLesson(base, layout)
+        const allowed = new Set(l.source === 'digits' ? '0123456789' : charsForCodes(layout, l.keys))
         const words = generateLessonWords(l, { layout })
         expect(words.length, `${l.id}/${layout}`).toBeGreaterThanOrEqual(l.words - 6)
         for (const w of words) for (const c of w) expect(allowed.has(c), `${l.id}/${layout}: "${c}" in "${w}"`).toBe(true)
       }
+    }
+  })
+
+  it('lesson instructions name the keys of the layout', () => {
+    const text = (id, layout) => { const l = localizeLesson(LESSON_BY_ID[id], layout); return [l.title, l.summary, ...l.teach].join(' ') }
+    expect(text('1.1', 'qwerty-us')).toContain('A S D F and J K L ;')
+    expect(text('1.1', 'azerty-fr')).toContain('Q S D F and J K L M')
+    expect(text('1.1', 'dvorak')).toContain('A O E U and H T N S')
+    expect(text('1.1', 'spanish')).toContain('J K L Ñ')
+    expect(text('3.5', 'azerty-fr')).toMatch(/digits need Shift/)
+    expect(text('3.5', 'qwerty-us')).not.toMatch(/digits need Shift/)
+    for (const layout of LAYOUT_IDS) for (const l of LESSONS) expect(text(l.id, layout), `${l.id}/${layout}`).not.toMatch(/\{\w+\}|undefined|null|Semicolon/)
+  })
+
+  it('every layout can type the whole alphabet and all digits, and lesson 3.3 covers every letter', () => {
+    for (const layout of LAYOUT_IDS) {
+      for (const c of 'abcdefghijklmnopqrstuvwxyz0123456789') expect(charToKey(layout, c), `${layout}: ${c}`).toBeTruthy()
+      const keys = charsForCodes(layout, localizeLesson(LESSON_BY_ID['3.3'], layout).keys)
+      for (const c of 'abcdefghijklmnopqrstuvwxyz') expect(keys, `${layout}: ${c}`).toContain(c)
     }
   })
 

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 're
 import CameraThumb from './components/CameraThumb.jsx'
 import EyeStatus from './components/EyeStatus.jsx'
 import { ErrorBoundary, Spinner } from './components/ui.jsx'
+import { openPage, preload } from './lib/openPage.js'
 import { TrainingProvider } from './data/TrainingContext.jsx'
 import { useAuth } from './data/useAuth.js'
 import './lib/prefs.js'
@@ -22,17 +23,17 @@ const pages = {
   noPeek: () => import('./pages/NoPeek.jsx'),
   race: () => import('./pages/Race.jsx'),
 }
-const Learn = lazy(pages.learn)
-const LessonPage = lazy(() => pages.learn().then((m) => ({ default: m.LessonPage })))
-const FingerGuide = lazy(() => pages.learn().then((m) => ({ default: m.FingerGuide })))
-const Practice = lazy(pages.practice)
-const Analyze = lazy(pages.analyze)
-const Improve = lazy(pages.improve)
-const Setup = lazy(pages.setup)
-const Login = lazy(pages.login)
-const Daily = lazy(pages.daily)
-const NoPeek = lazy(pages.noPeek)
-const Race = lazy(pages.race)
+const Learn = lazy(() => openPage(pages.learn))
+const LessonPage = lazy(() => openPage(pages.learn).then((m) => ({ default: m.LessonPage })))
+const FingerGuide = lazy(() => openPage(pages.learn).then((m) => ({ default: m.FingerGuide })))
+const Practice = lazy(() => openPage(pages.practice))
+const Analyze = lazy(() => openPage(pages.analyze))
+const Improve = lazy(() => openPage(pages.improve))
+const Setup = lazy(() => openPage(pages.setup))
+const Login = lazy(() => openPage(pages.login))
+const Daily = lazy(() => openPage(pages.daily))
+const NoPeek = lazy(() => openPage(pages.noPeek))
+const Race = lazy(() => openPage(pages.race))
 
 const navLinks = [
   { to: '/', label: 'Type', key: 'test' },
@@ -73,7 +74,7 @@ function Navbar() {
         <NavLink to="/" aria-label="TouchType home" className="justify-self-start rounded-md"><Logo /></NavLink>
         <ul className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-1 max-sm:order-3 max-sm:col-span-2 max-sm:w-full max-sm:justify-between">
           {navLinks.map(({ to, label, key }) => (
-            <li key={to}><NavLink to={to} end={to === '/'} className={pillCls} onMouseEnter={pages[key]} onFocus={pages[key]}>{label}</NavLink></li>
+            <li key={to}><NavLink to={to} end={to === '/'} className={pillCls} onMouseEnter={() => preload(pages[key])} onFocus={() => preload(pages[key])}>{label}</NavLink></li>
           ))}
         </ul>
         <div className="flex items-center justify-self-end">
@@ -98,9 +99,9 @@ function Shell() {
   // warm the most likely next pages once the browser is idle
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1500))
-    const id = idle(() => { pages.learn(); pages.practice() })
+    const id = idle(() => [pages.learn, pages.practice].forEach(preload))
     // a little later, the rest, so the whole app also works offline after one visit
-    const later = setTimeout(() => idle(() => { pages.analyze(); pages.improve(); pages.setup(); pages.daily(); pages.noPeek(); pages.race(); if (SITE.accounts) pages.login() }), 4000)
+    const later = setTimeout(() => idle(() => [pages.analyze, pages.improve, pages.setup, pages.daily, pages.noPeek, pages.race, ...(SITE.accounts ? [pages.login] : [])].forEach(preload)), 4000)
     return () => { (window.cancelIdleCallback ?? clearTimeout)(id); clearTimeout(later) }
   }, [])
   return (

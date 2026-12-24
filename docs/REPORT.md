@@ -25,7 +25,7 @@ Engine (`src/engine`): time (15/30/60/120) / word (10–100) / custom text; punc
 Curriculum (27 lessons, 6 stages) defined on *physical keys* so it works on 6 layouts; passing requires measured accuracy/speed/consistency/rhythm/correction targets; test-out allowed for locked lessons. Deterministic generators for lessons and for targeted drills (keys, bigrams, finger, accuracy, speed, rhythm, numbers, punctuation, capitals, eyes-up).
 
 ## 6. Keyboard personalisation
-User-selected layout (QWERTY US/UK, Dvorak, Colemak, AZERTY, QWERTZ), ANSI/ISO, form factor (60/65/75/TKL/full/laptop), per-key finger overrides. Inference where honest: `navigator.keyboard.getLayoutMap()` (Chromium) and observed (code,key) pairs suggest the OS layout; ISO inferred only if an ISO-only key is pressed. **Not possible**: identifying keyboard model/size or which finger pressed a key – stated in the UI.
+19 layouts (see section 26), detected where possible and selectable, ANSI/ISO, form factor (60/65/75/TKL/full/laptop), per-key finger overrides. Inference where honest: `navigator.keyboard.getLayoutMap()` (Chromium) and observed (code,key) pairs suggest the OS layout; ISO inferred only if an ISO-only key is pressed. **Not possible**: identifying keyboard model/size or which finger pressed a key – stated in the UI.
 
 ## 7. Analytics & recommendations
 Dashboard answers the four questions with evidence per statement; measured vs partial/unavailable/disabled/uncalibrated/legacy separated; legacy rows' 100 % excluded. Weakness detection uses Wilson bounds, minimum samples and the user's own baselines (keys, slow keys, adjacent-key slips, finger-owned-key groups, slow/error-prone bigrams, character classes, shift, corrections, rhythm/burstiness); improvement trends; ranked recommendations; goals evaluated against real sessions.
@@ -240,3 +240,15 @@ Found by walking through the app as a new user at 1366x650 (a 768-pixel laptop m
   pages. Reference: Dhakal, Feit, Kristensson and Oulasvirta, "Observations on Typing from 136 Million Keystrokes", CHI 2018, where the
   fastest typists did this for 40-70% of key presses. That is a correlation; the app does not claim that training it makes you faster.
   Not available for on-screen keyboards, and older runs have none.
+
+## 26. Other keyboards, and pages that fail to download
+
+**Failed downloads.** The app reloaded itself whenever a page file could not be downloaded, including the background downloads a few seconds after opening. On a bad connection this wiped the run in progress (reproduced: typed letters 6 → 0, two page loads). Now only opening a page can reload, at most once a minute, so a tab left open across several updates also keeps working. If a page still cannot be downloaded, it says so and offers to load it again. Code: `src/lib/openPage.js`.
+
+**Lessons follow the layout.** Exercises already used the right keys, but the instructions named US QWERTY keys ("A S D F"), the AZERTY number lesson produced `&é"` instead of digits, "All letters" left out letters that sit outside the usual three rows (V, W and Z on Dvorak), and the AZERTY `8` key was missing. `localizeLesson` in `src/training/lessons.js` now writes the text for each layout. All six original layouts were compared key by key with xkeyboard-config; the AZERTY `8` and one label next to it were the only differences.
+
+**13 more layouts**, from the same database: Colemak-DH, Workman, Spanish (Spain, Latin America), Portuguese (Brazil, Portugal), Italian, Swedish/Finnish, Norwegian, Danish, Swiss German, Belgian, French (Canada).
+
+**Detection.** Until a keyboard is saved in Settings, the layout reported by the browser is used (Chromium). In other browsers it is recognised from typed keys once 40 of them clearly match another layout. Limits: layouts that differ only in accented letters (US and Danish, for example) cannot be told apart that way, so those have to be chosen by hand outside Chromium. The practice words are English on every layout.
+
+**Checked:** unit tests for every layout and lesson; browser tests for detection (reported and typed), AZERTY digits, failed background downloads and old tabs; Firefox and WebKit builds with real key events through a full lesson. **Not checked:** physical non-US keyboards, Safari itself.

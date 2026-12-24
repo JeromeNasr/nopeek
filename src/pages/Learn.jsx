@@ -6,11 +6,12 @@ import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Spinner } fro
 import { cx } from '../lib/cx.js'
 import { useTraining } from '../data/trainingContext.js'
 import { generateLessonWords } from '../training/generator.js'
-import { LESSON_BY_ID, STAGES, lessonsOfStage } from '../training/lessons.js'
-import { FINGERS, FINGER_ORDER, FINGER_OF_CODE, FORM_FACTORS, LAYOUTS, profileFingerOfCode } from '../training/keyboard.js'
+import { LESSON_BY_ID, STAGES, lessonsOfStage, localizeLesson } from '../training/lessons.js'
+import { FINGERS, FINGER_ORDER, FINGER_OF_CODE, FORM_FACTORS, HOME_CODES, LAYOUTS, codeLabel, profileFingerOfCode } from '../training/keyboard.js'
 
 export default function Learn() {
-  const { progress, loading, profile } = useTraining()
+  const { progress, loading, profile, followLayout } = useTraining()
+  useEffect(() => { followLayout() }, [followLayout])
   if (loading) return <div className="mx-auto max-w-5xl px-6 py-10"><Spinner label="Loading your progress…" /></div>
   const pct = Math.round((progress.passedCount / progress.total) * 100)
   return (
@@ -26,7 +27,7 @@ export default function Learn() {
         </div>
         <div className="mt-2"><ProgressBar value={progress.passedCount} max={progress.total} label="Curriculum progress" /></div>
         {!profile.setupComplete && (
-          <p className="mt-3 text-sm text-zinc-400">Typing on a non-US or non-QWERTY keyboard? <Link className="text-emerald-400 underline" to="/setup">Set your layout</Link> so lessons use the right keys.</p>
+          <p className="mt-3 text-sm text-zinc-400">Lessons are set for {LAYOUTS[profile.layout].label}. <Link className="text-emerald-400 underline" to="/setup#keyboard">Not your keyboard?</Link></p>
         )}
       </Card>
 
@@ -40,7 +41,7 @@ export default function Learn() {
 
       <div className="space-y-8">
         {STAGES.map((stage) => {
-          const lessons = lessonsOfStage(stage.id)
+          const lessons = lessonsOfStage(stage.id).map((l) => localizeLesson(l, profile.layout))
           const done = lessons.filter((l) => progress.byLesson[l.id]?.passed).length
           return (
             <section key={stage.id} aria-labelledby={`stage-${stage.id}`}>
@@ -91,9 +92,10 @@ export function LessonPage() {
 }
 
 function LessonInner({ id }) {
-  const lesson = LESSON_BY_ID[id]
-  const { profile, progress } = useTraining()
+  const { profile, progress, followLayout } = useTraining()
+  const lesson = LESSON_BY_ID[id] && localizeLesson(LESSON_BY_ID[id], profile.layout)
   const [started, setStarted] = useState(false)
+  useEffect(() => { followLayout() }, [followLayout])
 
   // Seeded once per visit. (It must not depend on saved progress: saving an attempt changes progress,
   // which would regenerate the exercise and throw away the result screen.)
@@ -180,6 +182,7 @@ function LessonInner({ id }) {
 export function FingerGuide() {
   const { profile } = useTraining()
   const [focus, setFocus] = useState(null)
+  const name = (code) => codeLabel(profile.layout, code)
   const byFinger = useMemo(() => {
     const m = Object.fromEntries(FINGER_ORDER.map((f) => [f, []]))
     for (const code of Object.keys(FINGER_OF_CODE)) {
@@ -202,7 +205,7 @@ export function FingerGuide() {
         <Card>
           <h2 className="font-medium text-white">Hand position</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-zinc-300">
-            <li>Left fingers rest on <strong>A S D F</strong>, right fingers on <strong>J K L ;</strong> (the bumps on F and J guide your index fingers).</li>
+            <li>Left fingers rest on <strong>{['lp', 'lr', 'lm', 'li'].map((f) => name(HOME_CODES[f])).join(' ')}</strong>, right fingers on <strong>{['ri', 'rm', 'rr', 'rp'].map((f) => name(HOME_CODES[f])).join(' ')}</strong> (the bumps on {name('KeyF')} and {name('KeyJ')} guide your index fingers).</li>
             <li>Thumbs hover over the space bar; either thumb works.</li>
             <li>Wrists neutral and floating. Keep elbows near 90° and shoulders loose.</li>
             <li>After every reach, return the finger to its home key.</li>
@@ -212,7 +215,7 @@ export function FingerGuide() {
         <Card>
           <h2 className="font-medium text-white">Common placement mistakes</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-zinc-300">
-            <li>Using the middle finger for keys the index should cover (T, Y, G, H, B, N).</li>
+            <li>Using the middle finger for keys the index should cover ({['KeyT', 'KeyY', 'KeyG', 'KeyH', 'KeyB', 'KeyN'].map(name).join(', ')}).</li>
             <li>Avoiding the pinkies, then reaching across with a stronger finger.</li>
             <li>Drifting off the home row so keys feel "in the wrong place".</li>
             <li>Typing numbers with one finger instead of moving the whole hand.</li>

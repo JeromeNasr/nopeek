@@ -1,3 +1,4 @@
+import { isDownloadError } from '../lib/openPage.js'
 import { Component, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cx } from '../lib/cx.js'
@@ -181,6 +182,15 @@ export class ErrorBoundary extends Component {
   }
   render() {
     if (!this.state.error) return this.props.children
+    if (isDownloadError(this.state.error)) {
+      return (
+        <div className="mx-auto max-w-xl px-6 py-20">
+          <h1 className="text-xl font-semibold text-white">This page did not download</h1>
+          <p className="mt-2 text-zinc-400">Check your internet connection, then load it again. Your saved sessions are safe.</p>
+          <Button className="mt-6" onClick={() => window.location.reload()}>Load again</Button>
+        </div>
+      )
+    }
     return (
       <div className="mx-auto max-w-xl px-6 py-20">
         <h1 className="text-xl font-semibold text-white">Something went wrong</h1>

@@ -218,6 +218,64 @@ async function firstLesson() {
   await ctx.close()
 }
 
+/** Keyboards other than US QWERTY: found by themselves, and lessons that match them. */
+async function otherKeyboards() {
+  const { LAYOUTS, charToKey } = await import('../../src/training/keyboard.js')
+  const azerty = Object.entries(LAYOUTS['azerty-fr'].map).map(([code, [lo]]) => [code, lo])
+  const heading = (page) => page.locator('main').innerText()
+
+  // Chromium says which layout is in use
+  const a = await open()
+  await a.ctx.addInitScript((map) => { Object.defineProperty(Navigator.prototype, 'keyboard', { configurable: true, value: { getLayoutMap: async () => new Map(map) } }) }, azerty)
+  await go(a.page, '/learn/1.1'); await sleep(400)
+  check('the reported keyboard layout is used without asking', /Q S D F and J K L M/.test(await heading(a.page)), (await heading(a.page)).slice(0, 120))
+  await go(a.page, '/learn/3.5'); await sleep(300); await a.page.keyboard.press('Enter'); await a.page.waitForSelector('.kb')
+  const digits = await words(a.page)
+  check('the number lesson has digits on AZERTY', digits.every((w) => /^\d+$/.test(w)), digits.slice(0, 5).join(' '))
+  await a.ctx.close()
+
+  // other browsers do not, but the keys pressed in a lesson show it
+  const b = await open()
+  await b.ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'keyboard', { configurable: true, value: undefined }) })
+  await go(b.page, '/learn/1.1'); await sleep(200)
+  check('without that information lessons start on US QWERTY', /A S D F and J K L ;/.test(await heading(b.page)))
+  await b.page.keyboard.press('Enter'); await b.page.waitForSelector('.kb')
+  const cdp = await b.ctx.newCDPSession(b.page)
+  for (const ch of (await words(b.page)).join(' ')) {
+    const { code } = charToKey('azerty-fr', ch)
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, text: ch }); await sleep(20)
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code }); await sleep(20)
+  }
+  await b.page.waitForSelector('text=Lesson passed')
+  await go(b.page, '/learn/1.1'); await sleep(400)
+  check('the layout is recognised from typing', /Q S D F and J K L M/.test(await heading(b.page)), (await heading(b.page)).slice(0, 120))
+  await b.ctx.close()
+}
+
+/** A tab opened before an update asks for a page file that is no longer on the server. */
+async function oldTab() {
+  const { ctx, page } = await open()
+  await go(page, '/')
+  await page.evaluate(() => { sessionStorage.setItem('touchtype.reloadedForUpdate', String(Date.now() - 120_000)) }) // it already lived through an earlier update
+  // background downloads fail while someone is typing: nothing may happen to the run
+  let gone = Infinity
+  await page.route(/\/assets\/(Improve|Race)-.*\.js/, (r) => (gone-- > 0 ? r.fulfill({ status: 404, body: 'gone' }) : r.continue()))
+  await page.reload(); await page.waitForSelector('.typing-word')
+  const first = (await words(page))[0]
+  await page.keyboard.type(first); await sleep(6500)
+  check('a failed background download leaves the run alone', (await words(page))[0] === first && await page.locator('.typing-word').first().locator('.l.c').count() === first.length)
+  gone = 1
+  await wake(page); await page.click('nav >> text=Coach')
+  await page.waitForSelector('main h1:has-text("Coach")', { timeout: 8000 })
+  check('a tab left open across updates still opens every page', new URL(page.url()).pathname === '/improve')
+  gone = 99
+  await go(page, '/'); await page.evaluate(() => { history.pushState({}, '', '/race'); dispatchEvent(new PopStateEvent('popstate')) })
+  await page.waitForSelector('text=This page did not download', { timeout: 8000 })
+  check('a page that cannot be downloaded says so and offers to load it again', await page.locator('text=Load again').count() === 1)
+  for (let i = problems.length - 1; i >= 0; i--) if (/\/assets\/Race-/.test(problems[i])) problems.splice(i, 1) // that error was the point
+  await ctx.close()
+}
+
 /** Eye tracking start and stop, with Chromium's built-in fake camera (no face in it). */
 async function camera() {
   const cam = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
@@ -291,7 +349,7 @@ async function offline() {
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), firstLesson(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

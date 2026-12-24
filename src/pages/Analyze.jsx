@@ -13,7 +13,7 @@ import { mean, median } from '../engine/stats.js'
 import { rolloverShare } from '../training/analysis.js'
 import { narrative, summarizeHistory } from '../training/dashboard.js'
 import { FINGERS, FINGER_ORDER, codeLabel } from '../training/keyboard.js'
-import { LESSON_BY_ID } from '../training/lessons.js'
+import { LESSON_BY_ID, localizeLesson } from '../training/lessons.js'
 import { noPeekBest, personalBests, runLabel } from '../training/records.js'
 
 
@@ -94,9 +94,9 @@ export default function Analyze() {
     return Object.entries(by).map(([id, list]) => {
       const first = list[0]
       const best = list.reduce((a, b) => (b.wpm > a.wpm ? b : a))
-      return [`${id} ${LESSON_BY_ID[id]?.title ?? ''}`, list.length, `${Math.round(first.wpm)} → ${Math.round(best.wpm)}`, `${r1(first.accuracy)}% → ${r1(best.accuracy)}%`, list.some((s) => s.passed) ? <Badge key="p" tone="good">Passed</Badge> : <Badge key="n">In progress</Badge>]
+      return [`${id} ${LESSON_BY_ID[id] ? localizeLesson(LESSON_BY_ID[id], layout).title : ''}`, list.length, `${Math.round(first.wpm)} → ${Math.round(best.wpm)}`, `${r1(first.accuracy)}% → ${r1(best.accuracy)}%`, list.some((s) => s.passed) ? <Badge key="p" tone="good">Passed</Badge> : <Badge key="n">In progress</Badge>]
     })
-  }, [sessions])
+  }, [sessions, layout])
 
   const bests = useMemo(() => personalBests(sessions), [sessions])
   const npBest = useMemo(() => noPeekBest(sessions), [sessions])

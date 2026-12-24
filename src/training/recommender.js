@@ -5,7 +5,7 @@
 import { mean } from '../engine/stats.js'
 import { aggregateAnalyses, detectWeaknesses, pairNote, peekTriggers, rolloverShare, weaknessTrend } from './analysis.js'
 import { FINGERS, codeLabel, codeToChar, profileFingerOfCode } from './keyboard.js'
-import { LESSON_BY_ID, computeProgress } from './lessons.js'
+import { LESSON_BY_ID, computeProgress, localizeLesson } from './lessons.js'
 
 const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`
 const RECENT = 12
@@ -200,7 +200,7 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   // 11. Next lesson. Someone who never opened a lesson and already types fast does not need the home row.
   const pastBasics = progress.passedCount === 0 && wpm >= 60 && acc >= 92
   if (progress.nextLessonId && !pastBasics) {
-    const l = LESSON_BY_ID[progress.nextLessonId]
+    const l = localizeLesson(LESSON_BY_ID[progress.nextLessonId], layout)
     recs.push({
       id: 'next-lesson', priority: 72, kind: 'lesson', title: `Next lesson: ${l.id} ${l.title}`,
       reason: `${progress.passedCount} of ${progress.total} lessons passed. ${l.summary}`,

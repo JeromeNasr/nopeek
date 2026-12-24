@@ -6,6 +6,7 @@ import { codeSnippets } from '../data/wordLists.js'
 import { emails, extraCode, prose, technicalWords } from '../data/corpus.js'
 import { createRng } from '../engine/random.js'
 import { generateWords, parseCustomText } from '../engine/textSources.js'
+import { localizeLesson } from './lessons.js'
 import { LAYOUTS, charToKey, codeToChar, fingerOfCode, handOfFinger, reverseMap } from './keyboard.js'
 
 const COMMON = english.slice(0, 200)
@@ -106,7 +107,8 @@ function corpusWords(rng, kind, count) {
  * Words for a structured lesson.
  * @returns {string[]}
  */
-export function generateLessonWords(lesson, { layout = 'qwerty-us', seed = lesson.id, count } = {}) {
+export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = baseLesson.id, count } = {}) {
+  const lesson = localizeLesson(baseLesson, layout)
   const rng = createRng(`${seed}:${lesson.id}:${layout}`)
   const n = count ?? lesson.words ?? 40
   const chars = charsForCodes(layout, lesson.keys ?? [])
@@ -137,7 +139,7 @@ export function generateLessonWords(lesson, { layout = 'qwerty-us', seed = lesso
       return takeUnique(rng, () => {
         const len = 2 + rng.int(4)
         let s = ''
-        for (let i = 0; i < len; i++) s += charsForCodes(layout, [rng.pick(lesson.keys)])[0] ?? ''
+        for (let i = 0; i < len; i++) s += rng.pick(lesson.keys).slice('Digit'.length) // the digit itself: on AZERTY the bare key types & or é
         return s
       }, n)
     }

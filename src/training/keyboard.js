@@ -12,6 +12,8 @@
 //    which finger pressed a key. The form factor is therefore user-selected,
 //    ISO is inferred only when an ISO-only key is actually pressed.
 
+import { MORE_LAYOUTS } from './moreLayouts.js'
+
 export const FINGERS = {
   lp: { id: 'lp', hand: 'left', label: 'Left pinky', short: 'L5' },
   lr: { id: 'lr', hand: 'left', label: 'Left ring', short: 'L4' },
@@ -56,7 +58,7 @@ const ROW_CODES = {
   bottom: ['IntlBackslash', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'],
 }
 
-/** Build a code -> [unshifted, shifted] map from row strings (space-separated tokens). */
+/** Build a code -> [unshifted, shifted] map from row strings (space-separated tokens; `_` in both rows = no such key). */
 function buildMap(rows) {
   const map = {}
   for (const [row, spec] of Object.entries(rows)) {
@@ -64,7 +66,7 @@ function buildMap(rows) {
     const los = lo.split(' ')
     const his = hi.split(' ')
     ROW_CODES[row].forEach((code, i) => {
-      if (los[i] !== undefined && los[i] !== '_') map[code] = [los[i], his[i]]
+      if (los[i] !== undefined && !(los[i] === '_' && his[i] === '_')) map[code] = [los[i], his[i]]
     })
   }
   map.Space = [' ', ' ']
@@ -113,7 +115,7 @@ export const LAYOUTS = {
   'azerty-fr': {
     label: 'AZERTY (French)', family: 'azerty', defaultPhysical: 'iso',
     map: buildMap({
-      num: ['² & é " \' ( - è _ ç à ) =', '_ 1 2 3 4 5 6 7 8 9 0 ° +'],
+      num: ['² & é " \' ( - è _ ç à ) =', '~ 1 2 3 4 5 6 7 8 9 0 ° +'],
       top: ['a z e r t y u i o p ^ $ *', 'A Z E R T Y U I O P ¨ £ µ'],
       home: ['q s d f g h j k l m ù', 'Q S D F G H J K L M %'],
       bottom: ['< w x c v b n , ; : !', '> W X C V B N ? . / §'],
@@ -129,6 +131,7 @@ export const LAYOUTS = {
     }),
   },
 }
+for (const [id, { rows, ...l }] of Object.entries(MORE_LAYOUTS)) LAYOUTS[id] = { ...l, map: buildMap(rows) }
 export const LAYOUT_IDS = Object.keys(LAYOUTS)
 
 const reverseCache = new Map()
@@ -269,6 +272,6 @@ const SPECIAL_LABELS = { Space: 'Space', Enter: 'Enter', Backspace: '⌫', Tab: 
 /** Human label for a physical key under a layout (what the key prints). */
 export function codeLabel(layoutId, code) {
   const ch = codeToChar(layoutId, code, false)
-  if (ch && ch !== ' ') return ch.length === 1 && /[a-z]/.test(ch) ? ch.toUpperCase() : ch
+  if (ch && ch !== ' ') return codeToChar(layoutId, code, true) === ch.toUpperCase() ? ch.toUpperCase() : ch
   return SPECIAL_LABELS[code] ?? code.replace(/^Key|^Digit/, '')
 }

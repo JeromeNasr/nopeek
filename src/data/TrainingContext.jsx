@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { LAYOUTS, layoutFromLayoutMap, suggestLayout } from '../training/keyboard.js'
 import { computeProgress } from '../training/lessons.js'
 import { buildRecommendations } from '../training/recommender.js'
-import { claimLocalSessions, loadSessions, pullKeyboardProfile, readKeyboardProfile, saveKeyboardProfile } from './repo.js'
+import { claimLocalSessions, loadSessions, pullKeyboardProfile, readKeyboardProfile, readLayoutObservations, saveKeyboardProfile } from './repo.js'
 import { TrainingCtx } from './trainingContext.js'
 import { useAuth } from './useAuth.js'
 
@@ -43,6 +44,20 @@ export function TrainingProvider({ children }) {
     return res
   }, [])
 
+  // Until someone picks a keyboard in Settings, follow the one they have: Chromium reports it (without asking
+  // for anything), other browsers show it through the keys that were typed. Called when a page opens, never
+  // during a run, because a new layout means new words.
+  const followLayout = useCallback(async () => {
+    if (readKeyboardProfile().setupComplete) return
+    const reported = await Promise.resolve(navigator.keyboard?.getLayoutMap?.()).catch(() => null)
+    const cur = readKeyboardProfile()
+    const typed = suggestLayout(readLayoutObservations().pairs, cur.layout)
+    const match = (reported && layoutFromLayoutMap(reported)) || (typed?.score >= 0.9 ? typed : null)
+    if (!match || cur.setupComplete || match.id === cur.layout) return
+    await setProfile({ ...cur, layout: match.id, physical: LAYOUTS[match.id].defaultPhysical })
+  }, [setProfile])
+  useEffect(() => { Promise.resolve().then(followLayout).catch(() => {}) }, [followLayout])
+
   const claim = useCallback(async () => {
     const res = await claimLocalSessions()
     await refresh()
@@ -57,8 +72,8 @@ export function TrainingProvider({ children }) {
   const rec = useMemo(() => buildRecommendations({ sessions, profile, attempts }), [sessions, profile, attempts])
 
   const value = useMemo(
-    () => ({ sessions, loading, profile, setProfile, refresh, attempts, progress, rec, user, claim, ...meta }),
-    [sessions, loading, profile, setProfile, refresh, attempts, progress, rec, user, claim, meta],
+    () => ({ sessions, loading, profile, setProfile, refresh, attempts, progress, rec, user, claim, followLayout, ...meta }),
+    [sessions, loading, profile, setProfile, followLayout, refresh, attempts, progress, rec, user, claim, meta],
   )
   return <TrainingCtx.Provider value={value}>{children}</TrainingCtx.Provider>
 }

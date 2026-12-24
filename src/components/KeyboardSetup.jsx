@@ -34,7 +34,7 @@ export default function KeyboardSetup() {
       const map = await navigator.keyboard.getLayoutMap()
       const match = layoutFromLayoutMap(map)
       if (match) setDetected(match.id)
-      else setDetectMsg('Your OS layout did not closely match any layout TouchType knows. Pick the nearest one, or use the key tester below.')
+      else setDetectMsg('Your keyboard layout is not in the list yet. Pick the nearest one, or use the key tester below.')
     } catch {
       setDetectMsg('The browser refused to report the keyboard layout.')
     }

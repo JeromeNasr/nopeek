@@ -7,7 +7,7 @@
 // Progress is never granted for merely finishing a lesson: a lesson is passed
 // by a run that meets its measured accuracy / speed / consistency targets.
 
-import { HOME_ROW_CODES } from './keyboard.js'
+import { HOME_ROW_CODES, charToKey, codeLabel } from './keyboard.js'
 
 const HOME = HOME_ROW_CODES // KeyA KeyS KeyD KeyF KeyJ KeyK KeyL Semicolon
 const HOME_EXT = [...HOME, 'KeyG', 'KeyH']
@@ -46,20 +46,20 @@ export const LESSONS = [
   // ---- Stage 1 ----
   {
     id: '1.1', stage: 1, title: 'Home position',
-    summary: 'Rest your fingers on A S D F and J K L ; and learn to return there.',
+    summary: 'Rest your fingers on {KeyA} {KeyS} {KeyD} {KeyF} and {KeyJ} {KeyK} {KeyL} {Semicolon} and learn to return there.',
     teach: [
-      'Left hand: little finger on A, then ring, middle and index on S, D, F. Right hand: index on J, then middle, ring and little finger on K, L and ;.',
-      'Feel the small bumps on F and J – they let you find home without looking.',
+      'Left hand: little finger on {KeyA}, then ring, middle and index on {KeyS}, {KeyD}, {KeyF}. Right hand: index on {KeyJ}, then middle, ring and little finger on {KeyK}, {KeyL} and {Semicolon}.',
+      'Feel the small bumps on {KeyF} and {KeyJ} – they let you find home without looking.',
       'Thumbs rest lightly over the space bar. Wrists stay relaxed and floating, not resting on the desk edge.',
     ],
     source: 'keys', keys: HOME, focus: HOME, words: 28, wordLen: [2, 4],
     pass: { minAccuracy: 90, minWpm: 6 }, showKeyboard: true, guided: true,
   },
   {
-    id: '1.2', stage: 1, title: 'Index fingers reach G and H',
+    id: '1.2', stage: 1, title: 'Index fingers reach {KeyG} and {KeyH}',
     summary: 'Your index fingers each own a second column in the middle.',
     teach: [
-      'Left index covers F and G; right index covers J and H. Reach, press, and return to F / J.',
+      'Left index covers {KeyF} and {KeyG}; right index covers {KeyJ} and {KeyH}. Reach, press, and return to {KeyF} / {KeyJ}.',
       'Keep the other fingers anchored on the home row while one finger reaches.',
     ],
     source: 'keys', keys: HOME_EXT, focus: ['KeyG', 'KeyH'], words: 30, wordLen: [2, 5],
@@ -74,38 +74,38 @@ export const LESSONS = [
     pass: { minAccuracy: 93, minWpm: 12 }, showKeyboard: true,
   },
   {
-    id: '2.2', stage: 2, title: 'Add E and I', summary: 'Middle fingers reach up.',
-    teach: ['E is the left middle finger reaching up from D. I is the right middle finger reaching up from K.'],
+    id: '2.2', stage: 2, title: 'Add {KeyE} and {KeyI}', summary: 'Middle fingers reach up.',
+    teach: ['{KeyE} is the left middle finger reaching up from {KeyD}. {KeyI} is the right middle finger reaching up from {KeyK}.'],
     source: 'keys', keys: k2, focus: ['KeyE', 'KeyI'], words: 32, wordLen: [3, 6],
     pass: { minAccuracy: 94, minWpm: 14 }, showKeyboard: true,
   },
   {
-    id: '2.3', stage: 2, title: 'Add R and U', summary: 'Index fingers reach up.',
-    teach: ['R is the left index above F. U is the right index above J.'],
+    id: '2.3', stage: 2, title: 'Add {KeyR} and {KeyU}', summary: 'Index fingers reach up.',
+    teach: ['{KeyR} is the left index above {KeyF}. {KeyU} is the right index above {KeyJ}.'],
     source: 'keys', keys: k3, focus: ['KeyR', 'KeyU'], words: 32, wordLen: [3, 6],
     pass: { minAccuracy: 94, minWpm: 15 }, showKeyboard: true,
   },
   {
-    id: '2.4', stage: 2, title: 'Add T and O', summary: 'Index reaches T; ring finger reaches O.',
-    teach: ['T belongs to the left index (up and right of F). O belongs to the right ring finger.'],
+    id: '2.4', stage: 2, title: 'Add {KeyT} and {KeyO}', summary: 'Index reaches {KeyT}; ring finger reaches {KeyO}.',
+    teach: ['{KeyT} belongs to the left index (up and right of {KeyF}). {KeyO} belongs to the right ring finger.'],
     source: 'keys', keys: k4, focus: ['KeyT', 'KeyO'], words: 34, wordLen: [3, 6],
     pass: { minAccuracy: 94, minWpm: 16 }, showKeyboard: true,
   },
   {
-    id: '2.5', stage: 2, title: 'Add N and C', summary: 'Index N below-right of J; middle C below D.',
-    teach: ['N is the right index dropping down from J. C is the left middle finger dropping down from D.'],
+    id: '2.5', stage: 2, title: 'Add {KeyN} and {KeyC}', summary: 'Index {KeyN} below {KeyJ}; middle {KeyC} below {KeyD}.',
+    teach: ['{KeyN} is the right index dropping down from {KeyJ}. {KeyC} is the left middle finger dropping down from {KeyD}.'],
     source: 'keys', keys: k5, focus: ['KeyN', 'KeyC'], words: 34, wordLen: [3, 6],
     pass: { minAccuracy: 94, minWpm: 17 }, showKeyboard: true,
   },
   {
-    id: '2.6', stage: 2, title: 'Add W and M', summary: 'Ring finger up for W; right index across for M.',
-    teach: ['W is the left ring finger above S. M is the right index below and right of J.'],
+    id: '2.6', stage: 2, title: 'Add {KeyW} and {KeyM}', summary: 'Ring finger up for {KeyW}; right index across for {KeyM}.',
+    teach: ['{KeyW} is the left ring finger above {KeyS}. {KeyM} is the right index below and right of {KeyJ}.'],
     source: 'keys', keys: k6, focus: ['KeyW', 'KeyM'], words: 36, wordLen: [3, 7],
     pass: { minAccuracy: 94, minWpm: 18 }, showKeyboard: true,
   },
   {
-    id: '2.7', stage: 2, title: 'Add P and B', summary: 'Little finger P; left index B.',
-    teach: ['P is the right little finger above ;. B is the left index reaching down and right of F.'],
+    id: '2.7', stage: 2, title: 'Add {KeyP} and {KeyB}', summary: 'Little finger {KeyP}; left index {KeyB}.',
+    teach: ['{KeyP} is the right little finger above {Semicolon}. {KeyB} is the left index reaching down and right of {KeyF}.'],
     source: 'keys', keys: k7, focus: ['KeyP', 'KeyB'], words: 36, wordLen: [3, 7],
     pass: { minAccuracy: 94, minWpm: 18 }, showKeyboard: true,
   },
@@ -120,14 +120,14 @@ export const LESSONS = [
   // ---- Stage 3 ----
   {
     id: '3.1', stage: 3, title: 'Upper row',
-    summary: 'Every letter on the QWERTY row.',
+    summary: 'Every key on the row above home.',
     teach: ['Reach up without lifting your wrists. Return the finger to its home key after each press.'],
     source: 'keys', keys: add(acc, ...TOP_ROW), focus: TOP_ROW, words: 40, wordLen: [3, 7],
     pass: { minAccuracy: 94, minWpm: 20 }, showKeyboard: true,
   },
   {
     id: '3.2', stage: 3, title: 'Lower row',
-    summary: 'Every letter on the ZXCV row.',
+    summary: 'Every key on the row below home.',
     teach: ['Curl the finger back toward your palm to reach down; keep the hand shape stable.'],
     source: 'keys', keys: add(acc, ...BOTTOM_ROW), focus: BOTTOM_ROW, words: 40, wordLen: [3, 7],
     pass: { minAccuracy: 94, minWpm: 20 }, showKeyboard: true,
@@ -156,7 +156,7 @@ export const LESSONS = [
   {
     id: '3.6', stage: 3, title: 'Punctuation',
     summary: 'Commas, full stops, apostrophes, hyphens and slashes.',
-    teach: ['Comma is right middle, full stop right ring, / and ; and \' are the right pinky.'],
+    teach: ['Find each mark on the keyboard below first, and use the finger its colour shows.'],
     source: 'corpus', corpus: 'punctuated', keys: add(allLetters, ...PUNCT), focus: PUNCT, words: 40,
     pass: { minAccuracy: 94, minWpm: 20 }, showKeyboard: true,
   },
@@ -235,6 +235,30 @@ export const LESSONS = [
 ]
 
 export const LESSON_BY_ID = Object.fromEntries(LESSONS.map((l) => [l.id, l]))
+
+const LETTERS = [...'abcdefghijklmnopqrstuvwxyz']
+const localized = new Map()
+
+/**
+ * A lesson as it reads on a given layout. Lessons are about finger positions, so the key names in the text
+ * (written as {KeyE}) come from the layout, and lessons with every letter include the letters that sit
+ * outside the usual three rows of ten (Z on Dvorak, for example).
+ */
+export function localizeLesson(lesson, layout) {
+  const id = `${lesson.id}|${layout}`
+  if (localized.has(id)) return localized.get(id)
+  const say = (text) => text.replace(/\{(\w+)\}/g, (_, code) => codeLabel(layout, code))
+  const out = { ...lesson, title: say(lesson.title), summary: say(lesson.summary), teach: lesson.teach.map(say) }
+  if (lesson.keys?.length >= 26 && lesson.source !== 'digits') out.keys = add(lesson.keys, ...LETTERS.map((c) => charToKey(layout, c)?.code).filter(Boolean))
+  // the punctuation lesson is about characters, not positions
+  if (lesson.focus === PUNCT) {
+    out.focus = [...",./'-"].map((c) => charToKey(layout, c)?.code).filter(Boolean)
+    out.keys = add(out.keys, ...out.focus)
+  }
+  if (lesson.source === 'digits' && charToKey(layout, '1')?.shift) out.teach = [...out.teach, 'On your keyboard, digits need Shift: hold it with the pinky of the other hand.']
+  localized.set(id, out)
+  return out
+}
 
 export function lessonsOfStage(stageId) {
   return LESSONS.filter((l) => l.stage === stageId)

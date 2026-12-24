@@ -31,6 +31,7 @@ TouchType is not affiliated with or endorsed by Monkeytype.
 | @mediapipe/tasks-vision (+ WASM) and `face_landmarker.task` model | Apache-2.0 | Face landmarks, run locally in a worker |
 | google-10000-english word frequency list (`src/data/english.js`) | MIT | Word pool for exercises |
 | Geist, JetBrains Mono (via Fontsource) | SIL OFL 1.1 | Typefaces, self-hosted |
+| xkeyboard-config (key positions in `src/training/moreLayouts.js`) | MIT/X11-style | Keyboard layouts |
 | React, React Router, Recharts, Supabase JS, Tailwind CSS | MIT | App framework |
 
 Practice texts in `src/data/corpus.js` were written for TouchType. Apache-2.0, MIT and OFL are compatible with GPL-3.0.
