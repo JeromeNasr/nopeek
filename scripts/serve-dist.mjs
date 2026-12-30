@@ -4,12 +4,14 @@ import { createServer } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
 
 export function serveDist(port = 0, dir = join(root, 'dist')) {
   const cfg = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'))
+  const zipped = new Map()
   const rx = (s) => new RegExp(`^${s}$`)
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
@@ -23,7 +25,13 @@ export function serveDist(port = 0, dir = join(root, 'dist')) {
     for (const rule of cfg.headers) if (rx(rule.source).test(path)) for (const h of rule.headers) headers[h.key] = h.value
     if (!file) return res.writeHead(404, headers).end('not found')
     headers['Content-Type'] = TYPES[extname(file)] ?? 'application/octet-stream'
-    res.writeHead(200, headers).end(readFileSync(file))
+    let body = readFileSync(file)
+    if (/\.(html|js|css|svg|webmanifest)$/.test(file) && /gzip/.test(req.headers['accept-encoding'] ?? '')) {
+      headers['Content-Encoding'] = 'gzip'
+      body = zipped.get(file) ?? gzipSync(body)
+      zipped.set(file, body)
+    }
+    res.writeHead(200, headers).end(body)
   })
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` })))
 }

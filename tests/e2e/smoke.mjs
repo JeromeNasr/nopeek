@@ -399,6 +399,64 @@ async function camera() {
   await old.close()
 }
 
+async function twoTabs() {
+  const { ctx, page: a } = await open()
+  const b = await ctx.newPage()
+  await go(b, '/setup')
+  await go(a, '/setup')
+  await a.locator('button', { hasText: /moss/i }).first().click()
+  await b.waitForFunction(() => document.documentElement.dataset.theme === 'moss')
+  await b.locator('button', { hasText: /^mono/i }).first().click()
+  const saved = await b.evaluate(() => JSON.parse(localStorage.getItem('touchtype.prefs.v2')))
+  check('two tabs: a setting made in one survives a change in the other', saved.theme === 'moss' && saved.typeFont === 'mono', JSON.stringify(saved))
+  await go(b, '/analyze'); await b.waitForSelector('text=No sessions yet')
+  await go(a, '/'); await a.click('role=radio[name="25 words"]'); await typeRun(a)
+  await a.waitForSelector('text=Saved on this device')
+  await b.waitForSelector('text=No sessions yet', { state: 'detached' })
+  check('two tabs: a run finished in one appears in the other', true)
+  // the other way round, in the middle of a run: nothing may restart it
+  await go(a, '/practice?kind=speed'); await a.keyboard.type((await a.locator('.typing-word').first().textContent()) + ' ')
+  const before = await a.locator('.typing-words').textContent()
+  await b.evaluate(() => { const k = 'touchtype.sessions.v1'; localStorage.setItem(k, localStorage.getItem(k) + ' ') })
+  await sleep(300)
+  check('two tabs: a run being typed is not disturbed', await a.locator('.typing-words').textContent() === before && await a.locator('.l.c').count() > 0)
+  await ctx.close()
+}
+
+async function overnight() {
+  const { ctx, page } = await open()
+  await page.clock.install({ time: new Date(2026, 2, 10, 23, 50) })
+  await go(page, '/daily')
+  const look = () => page.evaluate(() => ({ date: document.querySelector('main p').textContent, title: document.querySelector('main h1').textContent, text: document.querySelector('.typing-words').textContent }))
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const evening = await look()
+  await page.keyboard.type(evening.text[0])
+  await page.clock.runFor(20 * 60000); await back()
+  const during = await look()
+  check('midnight during a run changes nothing', during.text === evening.text && /10/.test(during.date), JSON.stringify([during.date, during.title]))
+  await page.keyboard.press('Escape'); await page.clock.runFor(100); await back(); await page.clock.runFor(100)
+  const morning = await look()
+  check('the daily challenge moves on in a tab left open overnight', /11/.test(morning.date) && morning.title !== evening.title && morning.text !== evening.text, JSON.stringify([morning.date, morning.title]))
+  await ctx.close()
+}
+
+async function slowStart() {
+  const { ctx, page } = await open({ prefs: { theme: 'moss', perf: 'full' } })
+  let arrive
+  const app = new Promise((r) => { arrive = r })
+  await page.route(/assets\/index-.*\.js/, async (r) => { await app; await r.continue() })
+  page.goto(base + '/').catch(() => {})
+  await page.waitForSelector('header svg')
+  const box = () => page.evaluate(() => ['header', 'header svg', 'header .bg-zinc-900'].flatMap((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }))
+  await page.waitForFunction(() => document.querySelector('header svg').getBoundingClientRect().width === 28)
+  const frame = await box()
+  check('the page frame shows in the chosen colours before the app has arrived', await page.evaluate(() => document.documentElement.dataset.theme === 'moss' && !document.querySelector('.typing-word')))
+  arrive(); await page.waitForSelector('.typing-word'); await page.evaluate(() => document.fonts.ready); await sleep(200)
+  const real = await box()
+  check('the real header takes the place of the frame without a jump', frame.every((v, i) => Math.abs(v - real[i]) <= 3), JSON.stringify([frame, real]))
+  await ctx.close()
+}
+
 async function safeguards() {
   const { ctx, page } = await open()
   await go(page, '/')
@@ -433,7 +491,7 @@ async function offline() {
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), languages(), specialKeys(), translated(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), languages(), specialKeys(), translated(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards(), twoTabs(), overnight(), slowStart()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

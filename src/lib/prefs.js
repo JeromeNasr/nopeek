@@ -1,6 +1,7 @@
 // User preferences for the typing experience (device-local, external store).
 import { useSyncExternalStore } from 'react'
 import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
+import { onOtherTab } from '../data/otherTabs.js'
 
 export const THEMES = { paper: 'Paper', dusk: 'Dusk', moss: 'Moss' }
 const LEGACY_THEMES = { ink: 'dusk', midnight: 'dusk' }
@@ -19,12 +20,16 @@ export const DEFAULT_PREFS = {
   accents: true, // false: practise without accented letters
 }
 
-const stored = readJSON('prefs.v2') ?? {}
 // first visit: follow the system's light/dark setting
 const systemTheme = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'dusk'
-let prefs = { ...DEFAULT_PREFS, theme: systemTheme, ...stored }
-prefs.theme = LEGACY_THEMES[prefs.theme] ?? prefs.theme
-if (!THEMES[prefs.theme]) prefs.theme = systemTheme
+
+function load() {
+  const p = { ...DEFAULT_PREFS, theme: systemTheme, ...(readJSON('prefs.v2') ?? {}) }
+  p.theme = LEGACY_THEMES[p.theme] ?? p.theme
+  if (!THEMES[p.theme]) p.theme = systemTheme
+  return p
+}
+let prefs = load()
 const listeners = new Set()
 
 /** Older or low-memory machines, or people who asked their system for less motion. */
@@ -70,6 +75,12 @@ export function resetPrefs() {
   apply()
   for (const l of listeners) l()
 }
+
+onOtherTab('prefs.v2', () => {
+  prefs = load()
+  apply()
+  for (const l of listeners) l()
+})
 
 const subscribe = (cb) => {
   listeners.add(cb)

@@ -7,6 +7,7 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="theme-color" content="#0f1119" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="/theme.js"></script>
     <title>TouchType – learn to type without looking down</title>
     <meta name="description" content="Touch-typing trainer with personalised drills and private, on-device eye tracking." />
     <meta property="og:type" content="website" />
@@ -15,7 +16,24 @@
     <meta name="referrer" content="strict-origin-when-cross-origin" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The page frame, visible while the app downloads. React replaces it. It has no text on purpose: text would
+         download the fonts first, and that delays the app by almost half a second on a slow connection. -->
+    <div id="root">
+      <div class="flex min-h-screen flex-col text-zinc-100">
+        <header aria-hidden="true">
+          <div class="mx-auto grid max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-y-3 px-6 py-5 max-sm:grid-cols-[1fr_auto]">
+            <svg viewBox="0 0 32 32" class="logo-mark h-7 w-7" aria-hidden="true">
+              <rect x="1" y="1" width="30" height="26" rx="8" fill="var(--accent)" />
+              <rect x="1" y="21" width="30" height="8" rx="4" fill="color-mix(in oklab, var(--accent) 55%, black)" />
+              <path d="M10 10h12M16 10v9" stroke="var(--on-accent)" stroke-width="3.4" stroke-linecap="round" fill="none" />
+            </svg>
+            <span class="h-10 w-[23.3rem] rounded-full bg-zinc-900 max-sm:order-3 max-sm:col-span-2 max-sm:w-full"></span>
+            <span class="h-9 w-9 justify-self-end"></span>
+          </div>
+        </header>
+        <noscript><p class="mx-auto max-w-xl px-6 py-16 text-zinc-300">TouchType runs in your browser and needs JavaScript. Please turn it on and reload the page.</p></noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

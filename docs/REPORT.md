@@ -264,3 +264,17 @@ Found by walking through the app as a new user at 1366x650 (a 768-pixel laptop m
 **Mistake analysis.** `ñ`, `é` and similar letters counted as symbols; they now count as letters.
 
 **Checked:** word lists against the matching keyboard layouts, all lessons in all languages, and browser tests for the offer, download, failure and retry, race links, records, AltGr and translation. **Not checked:** the word lists by native speakers, Google Translate itself, and physical keyboards.
+
+## 28. Several tabs, tabs left open overnight, first visit on a slow connection
+
+**Several tabs.** Each tab kept its own copy of the settings and saved all of it, so changing one setting in an older tab undid what another tab had just saved (reproduced with the theme and the typing font). New runs did not show up in other open tabs either. Tabs now listen for each other's changes (`src/data/otherTabs.js`): settings, runs, keyboard, goals, eye-tracking settings and calibration. A run being typed is not disturbed by a run saved elsewhere. Choosing another language or keyboard layout in one tab does start a new text in the others.
+
+**Overnight.** The daily challenge page kept yesterday's text in a tab left open, while its date could change on its own. It now moves to the new day when you return to the tab, never in the middle of a run (`src/lib/useToday.js`). Today's plan and the calendar follow the same date.
+
+**First visit.** The page stayed empty until the whole app had downloaded. `index.html` now contains the page frame, and `public/theme.js` sets the colours first. Measured in Chromium at 1.6 Mbit/s, 150 ms latency and a 4x slower processor (median of three): something visible after 508 ms instead of 1328 ms. The text can be typed at about the same time as before (1386 ms, before 1348 ms). Putting the menu text or font preloads into the frame was tried and dropped: it delayed typing by about 0.4 s.
+
+**Caret.** If the typing font arrives after the text, the caret is placed again.
+
+**Memory.** After 3, 23 and 43 runs in one tab the page held the same number of elements and listeners, so finished runs are released.
+
+**Checked:** unit and browser tests for all of the above, Firefox and WebKit builds with real key events. **Not checked:** a real slow connection or an old laptop.

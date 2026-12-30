@@ -46,6 +46,9 @@ export class TypingSurface {
       this._placeCaret(true)
     })
     this.ro.observe(viewport)
+    // a font that arrives late changes the width of every word
+    this.onFonts = () => { this._measure(); this._placeCaret(true) }
+    document.fonts?.addEventListener('loadingdone', this.onFonts)
     this._placeCaret(true)
     requestAnimationFrame(() => this.caret.classList.remove('snap'))
   }
@@ -194,6 +197,7 @@ export class TypingSurface {
 
   destroy() {
     this.ro.disconnect()
+    document.fonts?.removeEventListener('loadingdone', this.onFonts)
     clearTimeout(this.idleTimer)
     if (this.ghostRaf) cancelAnimationFrame(this.ghostRaf)
     this.viewport.replaceChildren()

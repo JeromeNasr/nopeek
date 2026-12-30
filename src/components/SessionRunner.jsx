@@ -6,6 +6,7 @@ import TypingArea from './TypingArea.jsx'
 import { Button, Notice, ProgressBar } from './ui.jsx'
 import { mergeLayoutObservations, newId, saveSession } from '../data/repo.js'
 import { useTraining } from '../data/trainingContext.js'
+import { setActiveRun } from '../engine/activeRun.js'
 import { FIELD_REST, diffField } from '../engine/fieldInput.js'
 import { normalizeTypography } from '../engine/textSources.js'
 import { RolloverMeter } from '../engine/rollover.js'
@@ -218,6 +219,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     () => new TypingEngine({ words: run.words, mode: meta.mode, timeLimitMs: run.timeLimitMs ?? null, fixedLength: !run.timeLimitMs && !run.endless, supplier: run.supplier ?? null }),
     [run, meta.mode],
   )
+  useEffect(() => setActiveRun(engine), [engine])
   const totalWords = engine.words.length
   const shown = outcome && outcome.engine === engine ? outcome : null
   const nextRef = useRef(null)

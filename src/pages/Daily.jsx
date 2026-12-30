@@ -2,18 +2,19 @@ import { useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Badge } from '../components/ui.jsx'
+import { useToday } from '../lib/useToday.js'
 import { useTraining } from '../data/trainingContext.js'
-import { dailyChallenge, dailyMode, dailyStatus, dailyStreak, dayKey } from '../training/daily.js'
+import { dailyChallenge, dailyMode, dailyStatus, dailyStreak } from '../training/daily.js'
 
 /** Today's challenge: the same text for everyone on the same date. Clear it with 95% accuracy or better. */
 export default function Daily() {
   const { sessions } = useTraining()
-  const key = useMemo(() => dayKey(), [])
+  const key = useToday()
   const c = useMemo(() => dailyChallenge(key), [key])
   const status = dailyStatus(sessions, key)
   const streak = dailyStreak(sessions, key)
   const makeRun = useCallback(() => ({ words: c.words }), [c]) // stable, or the run would restart on every re-render
-  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  const date = new Date(`${key}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
   return (
     <div className="mx-auto max-w-4xl px-6 pb-16 pt-6 sm:pt-10">
       <div className="chrome mb-8 flex flex-wrap items-end justify-between gap-3">

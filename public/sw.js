@@ -1,7 +1,7 @@
 // TouchType service worker: makes repeat visits instant and lets the app work offline.
 // - pages: network first (a new version appears as soon as you are online), cached copy when offline
 // - build files (hashed names): cache first; files from older builds are removed when a new build activates
-// - icons and manifest: cached copy first, refreshed in the background
+// - icons, manifest and theme script: cached copy first, refreshed in the background
 // - face model and WebAssembly (about 18 MB): cached the first time eye tracking is used
 // Only the app's own files are cached. The two constants are filled in at build time (vite.config.js).
 const BUILD_FILES = [/* __BUILD_FILES__ */]
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(cacheFirst(APP, req))
   } else if (/^\/(models|mediapipe)\//.test(url.pathname)) {
     e.respondWith(cacheFirst(MODEL, req))
-  } else if (/\.(svg|png|webmanifest)$/.test(url.pathname)) {
+  } else if (/\.(svg|png|webmanifest)$|^\/theme\.js$/.test(url.pathname)) {
     e.respondWith((async () => {
       const cache = await caches.open(APP)
       const hit = await cache.match(req)

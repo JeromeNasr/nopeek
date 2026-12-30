@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Spinner } from '../components/ui.jsx'
+import { onOtherTab } from '../data/otherTabs.js'
 import { readGoals, saveGoals } from '../data/repo.js'
 import { useTraining } from '../data/trainingContext.js'
 import { GOAL_TYPES, evaluateGoal, suggestGoals } from '../training/goals.js'
@@ -17,6 +18,7 @@ function actionLink(a) {
 function Goals() {
   const { sessions, progress } = useTraining()
   const [goals, setGoals] = useState(readGoals)
+  useEffect(() => onOtherTab('goals.v1', () => setGoals(readGoals())), [])
   const update = (next) => { setGoals(next); saveGoals(next) }
   const suggestions = useMemo(() => suggestGoals({ sessions, passedLessons: progress.passedCount }).filter((s) => !goals.some((g) => g.type === s.type && !evaluateGoal(g, { sessions, passedLessons: progress.passedCount }).done)), [sessions, progress.passedCount, goals])
 

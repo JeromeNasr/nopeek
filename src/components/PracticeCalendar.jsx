@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Card } from './ui.jsx'
+import { useToday } from '../lib/useToday.js'
 import { practiceCalendar } from '../training/records.js'
 
 const CELL = 13
@@ -9,7 +10,8 @@ const FILL = ['var(--n-800)', ...[30, 52, 76, 100].map((p) => `color-mix(in okla
 
 /** One square per day for the last 20 weeks; darker means more minutes typed. */
 export default function PracticeCalendar({ sessions }) {
-  const weeks = useMemo(() => practiceCalendar(sessions), [sessions])
+  const today = useToday()
+  const weeks = useMemo(() => practiceCalendar(sessions, { now: new Date(`${today}T12:00`) }), [sessions, today])
   const days = weeks.flat().filter((d) => d.runs > 0)
   const minutes = Math.round(days.reduce((a, d) => a + d.minutes, 0))
   const nice = (key) => new Date(`${key}T12:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })

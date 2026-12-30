@@ -79,11 +79,11 @@ function Navbar() {
         </ul>
         <div className="flex items-center justify-self-end">
           <EyeStatus compact hideWhenOff className="mr-2" />
-          <NavLink to="/setup" className={iconCls} onMouseEnter={pages.setup} aria-label="Settings" title="Settings">
+          <NavLink to="/setup" className={iconCls} onMouseEnter={() => preload(pages.setup)} aria-label="Settings" title="Settings">
             <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-2.5a7.7 7.7 0 0 0 0-1l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 1l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6Z" />
           </NavLink>
           {SITE.accounts && (
-            <NavLink to="/login" className={iconCls} onMouseEnter={pages.login} aria-label={user ? 'Account' : 'Sign in'} title={user ? 'Account' : 'Sign in'}>
+            <NavLink to="/login" className={iconCls} onMouseEnter={() => preload(pages.login)} aria-label={user ? 'Account' : 'Sign in'} title={user ? 'Account' : 'Sign in'}>
               <Icon d="M20 21a8 8 0 1 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
             </NavLink>
           )}

@@ -5,6 +5,7 @@
 // 20 fps frame loop does not trigger 20 renders per second.
 
 import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
+import { onOtherTab } from '../data/otherTabs.js'
 import { buildProfile, preflight, profileUsable } from './calibration.js'
 import { GazeTracker, paramsFor, STATE } from './classifier.js'
 import { isLite } from '../lib/prefs.js'
@@ -53,6 +54,18 @@ class EyeSession {
     this.snapshot = this._buildSnapshot()
     this._rebuildGaze()
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this._onVisibility())
+    onOtherTab(SETTINGS_KEY, () => this._fromOtherTab())
+    onOtherTab(PROFILE_KEY, () => this._fromOtherTab())
+  }
+
+  /** Settings or calibration changed in another tab: use them here too. Never starts the camera by itself. */
+  _fromOtherTab() {
+    this.settings = { ...DEFAULT_SETTINGS, ...(readJSON(SETTINGS_KEY) ?? {}) }
+    const profile = readJSON(PROFILE_KEY)
+    this.profile = profileUsable(profile) ? profile : null
+    this._rebuildGaze()
+    if (!this.settings.enabled) this.stop()
+    this._emit()
   }
 
   _onVisibility() {

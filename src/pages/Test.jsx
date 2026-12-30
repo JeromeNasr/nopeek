@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LanguageHint, LanguagePicker, WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
@@ -8,9 +8,10 @@ import { useTraining } from '../data/trainingContext.js'
 import { TIME_OPTIONS, WORD_OPTIONS, buildTestRun, parseCustomText } from '../engine/textSources.js'
 import { cx } from '../lib/cx.js'
 import { isTouchOnly, shareLink } from '../lib/device.js'
+import { useToday } from '../lib/useToday.js'
 import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { buildDailyPlan } from '../training/dailyPlan.js'
-import { dailyChallenge, dailyStatus, dailyStreak, dayKey } from '../training/daily.js'
+import { dailyChallenge, dailyStatus, dailyStreak } from '../training/daily.js'
 import { specToParams } from '../training/practiceSpec.js'
 import { testMode } from '../training/records.js'
 
@@ -38,8 +39,8 @@ function PhoneNote() {
 /** Below the test: a first-visit pointer, or today's short plan for returning users. */
 function Below() {
   const { sessions, progress, rec, loading } = useTraining()
-  const plan = useMemo(() => buildDailyPlan({ sessions, rec, progress }), [sessions, rec, progress])
-  const key = dayKey()
+  const key = useToday()
+  const plan = useMemo(() => buildDailyPlan({ sessions, rec, progress, now: new Date(`${key}T12:00`) }), [sessions, rec, progress, key])
   const today = dailyChallenge(key)
   const st = dailyStatus(sessions, key)
   const streak = dailyStreak(sessions, key)
@@ -84,8 +85,11 @@ export default function Test() {
   const [draft, setDraft] = useState(cfg.customText)
   const [showOptions, setShowOptions] = useState(false)
   const [seed] = useState(() => Math.random().toString(36).slice(2))
-  useEffect(() => { writeJSON('test.settings', cfg) }, [cfg])
-  const set = (patch) => setCfg((c) => ({ ...c, ...patch }))
+  const set = (patch) => {
+    setCfg((c) => ({ ...c, ...patch }))
+    // only what was changed here: another tab may have saved its own text in the meantime
+    writeJSON('test.settings', { ...cfg, ...(readJSON('test.settings') ?? {}), ...patch })
+  }
 
   const words = usePracticeWords()
   const usesWords = cfg.mode !== 'custom' && cfg.source === 'words'

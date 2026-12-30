@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LAYOUTS, layoutFromLayoutMap, suggestLayout } from '../training/keyboard.js'
 import { computeProgress } from '../training/lessons.js'
 import { buildRecommendations } from '../training/recommender.js'
+import { onOtherTab } from './otherTabs.js'
 import { claimLocalSessions, loadSessions, pullKeyboardProfile, readKeyboardProfile, readLayoutObservations, saveKeyboardProfile } from './repo.js'
 import { TrainingCtx } from './trainingContext.js'
 import { useAuth } from './useAuth.js'
@@ -37,6 +38,11 @@ export function TrainingProvider({ children }) {
       cancelled = true
     }
   }, [user, authLoading, refresh])
+
+  useEffect(() => {
+    const stop = [onOtherTab('sessions.v1', refresh), onOtherTab('keyboard.v1', () => setProfileState(readKeyboardProfile()))]
+    return () => stop.forEach((f) => f())
+  }, [refresh])
 
   const setProfile = useCallback(async (next) => {
     const res = await saveKeyboardProfile(next)
