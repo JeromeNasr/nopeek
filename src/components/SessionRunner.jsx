@@ -18,7 +18,7 @@ import { isTouchOnly } from '../lib/device.js'
 import { usePrefs } from '../lib/prefs.js'
 import { playCue, playKey, playTick } from '../lib/sound.js'
 import { analyzeKeystrokes, attributePeeks } from '../training/analysis.js'
-import { FINGERS, ISO_ONLY_CODES, charToKey, profileFingerOfCode } from '../training/keyboard.js'
+import { FINGERS, ISO_ONLY_CODES, codeLabel, keysForChar, profileFingerOfCode } from '../training/keyboard.js'
 import { evaluateRun } from '../training/lessons.js'
 import { awayMs, previousBest, runKind } from '../training/records.js'
 import { slowestWords } from '../training/slowWords.js'
@@ -45,7 +45,7 @@ function LiveHud({ engine, timeLimitMs, totalWords, endless }) {
   const label = 'text-xs text-zinc-500'
   const value = 'font-serif text-4xl font-medium tabular-nums'
   return (
-    <div className="flex items-end gap-8" aria-label="Live statistics">
+    <div className="flex items-end gap-8" translate="no" aria-label="Live statistics">
       {timeLimitMs
         ? <div><p className={label}>time</p><p className={`${value} text-emerald-400`}>{started ? remaining : timeLimitMs / 1000}</p></div>
         : <div><p className={label}>words</p><p className={`${value} text-emerald-400`}>{endless ? wi : `${wi}/${totalWords}`}</p></div>}
@@ -94,6 +94,17 @@ function EyeErrorNotice() {
   return <Notice tone="warn" className="mt-6" title="Eye tracking is unavailable">{message} You can keep typing – this run just won&apos;t measure keyboard-looking. <button type="button" className="font-medium text-zinc-100 underline underline-offset-4" onClick={() => eye.start().catch(() => {})}>Try again</button></Notice>
 }
 
+/**
+ * A browser shortcut rather than text. AltGr (some systems report it as Ctrl + Alt) and Option on a Mac print
+ * characters, such as @ { [ on many European keyboards.
+ */
+function isShortcut(e) {
+  if (e.metaKey) return true
+  if (!e.ctrlKey && !e.altKey) return false
+  const printsSymbol = e.key.length === 1 && /[^a-z0-9\s]/i.test(e.key)
+  return !(printsSymbol && (e.altKey || e.getModifierState?.('AltGraph')))
+}
+
 /** Runs `fn` once the screen has been updated, or at once if the page is being closed. */
 function afterPaint(fn) {
   let done = false
@@ -134,13 +145,14 @@ const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref)
         root.classList.remove('resting')
         const atEnd = engine.currentTyped.length >= engine.currentWord.length
         const ch = atEnd ? ' ' : engine.currentWord[engine.currentTyped.length]
-        const key = charToKey(profile.layout, ch)
+        const keys = keysForChar(profile.layout, ch)
+        const key = keys[0]
         if (!key) {
           if (text.current) text.current.textContent = ''
           return
         }
         const finger = profileFingerOfCode(profile, key.code)
-        const codes = [key.code]
+        const codes = keys.map((k) => k.code)
         if (key.shift) codes.push(finger?.[0] === 'l' ? 'ShiftRight' : 'ShiftLeft')
         for (const c of codes) {
           const el = root.querySelector(`[data-code="${c}"]`)
@@ -152,7 +164,7 @@ const KeyGuide = forwardRef(function KeyGuide({ profile, highlight, mode }, ref)
         if (text.current) {
           text.current.textContent = atEnd
             ? 'Space – with your thumb'
-            : `Next: ${finger ? FINGERS[finger].label.toLowerCase() : ''}${key.shift ? ' + opposite Shift' : ''}`
+            : `Next: ${finger ? FINGERS[finger].label.toLowerCase() : ''}${key.shift ? ' + opposite Shift' : ''}${keys[1] ? ` for the accent, then ${codeLabel(profile.layout, keys[1].code)}` : ''}`
         }
       },
     }
@@ -391,13 +403,13 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
       settle(engine.backspace({ t, word: e.ctrlKey || e.altKey }))
       return
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return // keep browser shortcuts working
+    if (isShortcut(e)) return // keep browser shortcuts working
     if (e.key.length !== 1) return
     e.preventDefault()
     handled.current = true
     if (!engine.started) ensureEye(t)
     rollover.down(e.code, t)
-    if (e.key !== ' ' && e.code) {
+    if (e.key !== ' ' && e.code && !e.altKey && !e.getModifierState?.('AltGraph')) {
       const k = `${e.code}|${e.key}`
       obs.current.pairs[k] = (obs.current.pairs[k] ?? 0) + 1
     }
@@ -463,7 +475,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
         return
       }
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
-      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return
+      if (isShortcut(e) || e.key.length !== 1) return
       inputRef.current?.focus()
     }
     window.addEventListener('keydown', onWindowKey)

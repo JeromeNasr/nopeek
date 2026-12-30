@@ -27,7 +27,7 @@ const TypingArea = forwardRef(function TypingArea(
 
   return (
     <div className="relative" onMouseDown={(e) => { e.preventDefault(); if (!touch) onFocusRequest?.() }} onClick={touch ? onFocusRequest : undefined}>
-      <div ref={viewportRef} className={'typing-viewport ' + (focused ? '' : 'typing-blur')} role="img" aria-label="Typing text. Type the words shown." />
+      <div ref={viewportRef} className={'typing-viewport ' + (focused ? '' : 'typing-blur')} translate="no" role="img" aria-label="Typing text. Type the words shown." />
       {!focused && (
         <button type="button" onClick={touch ? undefined : onFocusRequest} className="absolute inset-0 flex items-center justify-center text-sm font-medium text-zinc-200">
           <span className="rounded-full bg-zinc-800 px-4 py-2">{blurLabel}</span>

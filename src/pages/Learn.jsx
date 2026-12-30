@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Keyboard, { FingerLegend } from '../components/Keyboard.jsx'
+import { WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Spinner } from '../components/ui.jsx'
 import { cx } from '../lib/cx.js'
 import { useTraining } from '../data/trainingContext.js'
+import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { generateLessonWords } from '../training/generator.js'
 import { LESSON_BY_ID, STAGES, lessonsOfStage, localizeLesson } from '../training/lessons.js'
 import { FINGERS, FINGER_ORDER, FINGER_OF_CODE, FORM_FACTORS, HOME_CODES, LAYOUTS, codeLabel, profileFingerOfCode } from '../training/keyboard.js'
@@ -100,17 +102,19 @@ function LessonInner({ id }) {
   // Seeded once per visit. (It must not depend on saved progress: saving an attempt changes progress,
   // which would regenerate the exercise and throw away the result screen.)
   const [visitSeed] = useState(() => Math.random().toString(36).slice(2))
+  const words = usePracticeWords()
+  const { pool } = words
   const makeRun = useCallback(
     (attempt) => {
       if (!lesson) return { words: ['x'] }
       const seed = `${visitSeed}:${attempt}`
-      const words = generateLessonWords(lesson, { layout: profile.layout, seed })
+      const words = generateLessonWords(lesson, { layout: profile.layout, seed, pool })
       if (lesson.timeLimit) {
-        return { words, timeLimitMs: lesson.timeLimit * 1000, supplier: (n) => generateLessonWords(lesson, { layout: profile.layout, seed: `${seed}:${Math.random()}`, count: n }) }
+        return { words, timeLimitMs: lesson.timeLimit * 1000, supplier: (n) => generateLessonWords(lesson, { layout: profile.layout, seed: `${seed}:${Math.random()}`, count: n, pool }) }
       }
       return { words }
     },
-    [lesson, profile.layout, visitSeed],
+    [lesson, profile.layout, visitSeed, pool],
   )
 
   const nextId = LESSON_BY_ID[Object.keys(LESSON_BY_ID)[Object.keys(LESSON_BY_ID).indexOf(id) + 1]]?.id
@@ -163,7 +167,7 @@ function LessonInner({ id }) {
           </Card>
           <Button variant="secondary" onClick={() => setStarted(true)}>Start lesson</Button>
         </>
-      ) : (
+      ) : !pool ? <WordsStatus words={words} /> : (
         <SessionRunner
           makeRun={makeRun}
           lesson={lesson}

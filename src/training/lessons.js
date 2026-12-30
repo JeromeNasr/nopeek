@@ -111,7 +111,7 @@ export const LESSONS = [
   },
   {
     id: '2.8', stage: 2, title: 'Common letter combinations',
-    summary: 'Frequent pairs and triples such as th, he, in, er, ing, ion.',
+    summary: 'The pairs and triples that turn up in every sentence.',
     teach: ['Common combinations become single "chunks" in your fingers. Aim for an even beat, not bursts.'],
     source: 'ngrams', keys: allLetters, focus: [], words: 36,
     ngrams: ['th', 'he', 'in', 'er', 'an', 're', 'on', 'at', 'en', 'nd', 'ti', 'es', 'or', 'te', 'of', 'ed', 'is', 'it', 'al', 'ar', 'st', 'to', 'nt', 'ng', 'the', 'ing', 'and', 'ion', 'ent', 'for', 'ter', 'ere'],

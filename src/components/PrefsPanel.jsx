@@ -1,3 +1,4 @@
+import { LanguagePicker } from './Language.jsx'
 import { Seg } from './ui.jsx'
 import { THEMES, setPrefs, usePrefs } from '../lib/prefs.js'
 import { playKey } from '../lib/sound.js'
@@ -19,6 +20,9 @@ export default function PrefsPanel({ className }) {
   const p = usePrefs()
   return (
     <section className={className} aria-label="Preferences">
+      <Row title="Practice language" hint="The words in tests, drills and lessons. Quotes, code and the daily challenge are in English.">
+        <LanguagePicker />
+      </Row>
       <Row title="Theme">
         <Seg label="Theme" value={p.theme} onChange={(v) => setPrefs({ theme: v })} options={Object.entries(THEMES).map(([id, label]) => ({ id, label }))} />
       </Row>

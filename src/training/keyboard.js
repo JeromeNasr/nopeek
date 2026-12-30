@@ -152,6 +152,23 @@ export function charToKey(layoutId, ch) {
   return reverseMap(layoutId).get(ch) ?? null
 }
 
+const DEAD_KEY = { '\u0301': '´', '\u0300': '`', '\u0302': '^', '\u0308': '¨', '\u0303': '~' }
+// On these layouts ´ ` ^ ¨ ~ print nothing by themselves: they put an accent on the next letter.
+const hasDeadKeys = (layoutId) => LAYOUTS[layoutId]?.defaultPhysical === 'iso' && layoutId !== 'qwerty-uk'
+
+/** The keys to press for a character, in order: usually one, two for letters made with an accent key. */
+export function keysForChar(layoutId, ch) {
+  const key = charToKey(layoutId, ch)
+  if (key) return [key]
+  if (!hasDeadKeys(layoutId)) return []
+  const [base, mark, more] = ch.normalize('NFD')
+  const accent = !more && DEAD_KEY[mark] ? charToKey(layoutId, DEAD_KEY[mark]) : null
+  const letter = accent && charToKey(layoutId, base)
+  return letter ? [accent, letter] : []
+}
+
+export const canType = (layoutId, word) => [...word].every((c) => keysForChar(layoutId, c).length > 0)
+
 export function codeToChar(layoutId, code, shift = false) {
   const entry = (LAYOUTS[layoutId] ?? LAYOUTS['qwerty-us']).map[code]
   return entry ? entry[shift ? 1 : 0] : null

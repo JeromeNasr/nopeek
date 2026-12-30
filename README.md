@@ -2,6 +2,7 @@
 
 A touch-typing trainer: structured lessons, personalised drills built from your own mistakes and rhythm,
 a typing test whose statistics are computed by Monkeytype's own code, and optional **on-device** eye tracking that measures how often you look at the keyboard.
+Practice words in 11 languages, 19 keyboard layouts.
 
 ## Run
 

@@ -1,17 +1,23 @@
 import { useCallback, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Button, Card } from '../components/ui.jsx'
 import { buildTestRun } from '../engine/textSources.js'
+import { LANGUAGE_NAMES } from '../data/languages.js'
+import { usePracticeWords } from '../lib/usePracticeWords.js'
+import { testMode } from '../training/records.js'
 import { raceFromParams, raceVerdict } from '../training/race.js'
 
-const kindOf = (t) => (t.mode === 'time' ? `${t.time} seconds` : `${t.words} words`)
+const kindOf = (t) => `${t.mode === 'time' ? `${t.time} seconds` : `${t.words} words`}${t.lang !== 'en' ? ` in ${LANGUAGE_NAMES[t.lang]}` : ''}`
 
 function RaceRun({ race }) {
   const { test, rival } = race
-  const makeRun = useCallback(() => ({ ...buildTestRun(test, test.seed), race: test }), [test])
+  const words = usePracticeWords(test)
+  const { pool } = words
+  const makeRun = useCallback(() => ({ ...buildTestRun(test, test.seed, pool), race: test }), [test, pool])
   const meta = useMemo(() => ({
-    mode: test.mode, modeKey: `${test.mode}-${test.mode === 'time' ? test.time : test.words}`, title: `race · ${kindOf(test)}`,
+    mode: test.mode, modeKey: testMode(test), title: `race · ${kindOf(test)}`,
     headline: (r) => raceVerdict(r.wpm, rival.wpm),
   }), [test, rival])
   const ghost = useMemo(() => ({ wpm: rival.wpm, label: 'them' }), [rival])
@@ -22,7 +28,7 @@ function RaceRun({ race }) {
         <h1 className="mt-1 text-3xl font-medium text-white">Beat {rival.wpm} wpm</h1>
         <p className="mt-1 max-w-xl text-sm text-zinc-400">You get the same text they typed ({rival.accuracy}% accuracy). The faint marker shows where they would be. The race starts with your first key.</p>
       </div>
-      <SessionRunner makeRun={makeRun} meta={meta} rival={ghost} nextLabel="Race again" />
+      {pool ? <SessionRunner makeRun={makeRun} meta={meta} rival={ghost} nextLabel="Race again" /> : <WordsStatus words={words} />}
     </div>
   )
 }

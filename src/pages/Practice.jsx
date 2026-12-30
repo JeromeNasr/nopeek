@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../components/ui.jsx'
 import { useTraining } from '../data/trainingContext.js'
+import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { generatePracticeWords } from '../training/generator.js'
 import { FINGERS, FINGER_OF_CODE, FINGER_ORDER, profileFingerOfCode } from '../training/keyboard.js'
 import { specFromParams, specToParams } from '../training/practiceSpec.js'
@@ -22,9 +24,11 @@ function Runner({ spec }) {
   const { profile } = useTraining()
   const [seed] = useState(() => Math.random().toString(36).slice(2))
   const navigate = useNavigate()
+  const words = usePracticeWords()
+  const { pool } = words
   const makeRun = useCallback(
-    (attempt) => ({ words: generatePracticeWords(spec, { layout: profile.layout, seed: `${seed}:${attempt}`, count: 40 }) }),
-    [spec, profile.layout, seed],
+    (attempt) => ({ words: generatePracticeWords(spec, { layout: profile.layout, seed: `${seed}:${attempt}`, count: 40, pool }) }),
+    [spec, profile.layout, seed, pool],
   )
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -35,13 +39,13 @@ function Runner({ spec }) {
         </div>
         <Button variant="ghost" size="sm" onClick={() => navigate('/practice')}>← All drills</Button>
       </div>
-      <SessionRunner
+      {!pool ? <WordsStatus words={words} /> : <SessionRunner
         makeRun={makeRun}
         meta={{ mode: 'practice', modeKey: `practice-${spec.kind}`, practiceKind: spec.kind, title: 'Practice results' }}
         nextLabel="Go again"
         showKeyboard={spec.kind === 'keys' || spec.kind === 'finger'}
         metronome={spec.kind === 'rhythm'}
-      />
+      />}
     </div>
   )
 }
@@ -117,10 +121,10 @@ export default function Practice() {
         <Card>
           <h3 className="font-medium text-white">Choose keys</h3>
           <p className="mt-1 text-sm text-zinc-500">Type the letters you want to drill.</p>
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const chars = [...new Set(keysInput.toLowerCase().replace(/[^a-z]/g, ''))]; if (chars.length) start({ kind: 'keys', chars }) }}>
+          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const chars = [...new Set(keysInput.toLowerCase().replace(/[^\p{L}]/gu, ''))]; if (chars.length) start({ kind: 'keys', chars }) }}>
             <input aria-label="Letters to practise" value={keysInput} onChange={(e) => setKeysInput(e.target.value)} placeholder="e.g. qzx" maxLength={12}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600" />
-            <Button type="submit" size="sm" disabled={!/[a-z]/i.test(keysInput)}>Start</Button>
+            <Button type="submit" size="sm" disabled={!/\p{L}/u.test(keysInput)}>Start</Button>
           </form>
         </Card>
         <Card>

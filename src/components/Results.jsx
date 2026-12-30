@@ -149,11 +149,11 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
         <div className="flex gap-10 max-sm:gap-6">
           <div>
             <p className="text-sm text-zinc-500">words per minute</p>
-            <p className="font-serif text-8xl max-sm:text-7xl font-medium leading-none tabular-nums text-emerald-400"><CountUp value={Math.round(r.wpm)} /></p>
+            <p translate="no" className="font-serif text-8xl max-sm:text-7xl font-medium leading-none tabular-nums text-emerald-400"><CountUp value={Math.round(r.wpm)} /></p>
           </div>
           <div>
             <p className="text-sm text-zinc-500">accuracy</p>
-            <p className="font-serif text-8xl max-sm:text-7xl font-medium leading-none tabular-nums text-emerald-400">{r.accuracy == null ? '–' : <><CountUp value={Math.round(r.accuracy)} />%</>}</p>
+            <p translate="no" className="font-serif text-8xl max-sm:text-7xl font-medium leading-none tabular-nums text-emerald-400">{r.accuracy == null ? '–' : <><CountUp value={Math.round(r.accuracy)} />%</>}</p>
           </div>
         </div>
         <div>

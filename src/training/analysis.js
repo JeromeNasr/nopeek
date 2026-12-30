@@ -45,7 +45,7 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
       shiftN++
       if (!e.ok) shiftErr++
     }
-    const cls = /[a-z]/.test(e.exp) ? 'letter' : /[A-Z]/.test(e.exp) ? 'upper' : /[0-9]/.test(e.exp) ? 'digit' : 'symbol'
+    const cls = /\p{Ll}/u.test(e.exp) ? 'letter' : /\p{Lu}/u.test(e.exp) ? 'upper' : /[0-9]/.test(e.exp) ? 'digit' : 'symbol'
     const cc = bump(chars, cls, () => ({ n: 0, err: 0 }))
     cc.n++
     if (!e.ok) {

@@ -15,6 +15,8 @@ export const DEFAULT_PREFS = {
   fontScale: 1,
   typeFont: 'serif', // serif | sans | mono
   perf: 'auto', // auto (light on weak devices) | light | full
+  language: null, // practice words; null = English, and nobody chose it yet
+  accents: true, // false: practise without accented letters
 }
 
 const stored = readJSON('prefs.v2') ?? {}

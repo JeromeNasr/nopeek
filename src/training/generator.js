@@ -9,7 +9,6 @@ import { generateWords, parseCustomText } from '../engine/textSources.js'
 import { localizeLesson } from './lessons.js'
 import { LAYOUTS, charToKey, codeToChar, fingerOfCode, handOfFinger, reverseMap } from './keyboard.js'
 
-const COMMON = english.slice(0, 200)
 const ALPHA = /^[a-z]+$/
 
 /** Lower-case printable characters produced by the given physical keys on a layout. */
@@ -66,7 +65,7 @@ function takeUnique(rng, make, count, recent = 6) {
   return out
 }
 
-function corpusWords(rng, kind, count) {
+function corpusWords(rng, kind, count, pool) {
   const wordsOf = (texts) => texts.flatMap((t) => parseCustomText(t))
   switch (kind) {
     case 'prose': {
@@ -91,23 +90,42 @@ function corpusWords(rng, kind, count) {
     }
     case 'capitalized': {
       return takeUnique(rng, () => {
-        const w = rng.pick(english.slice(0, 900))
+        const w = rng.pick(pool.slice(0, 900))
         return rng.chance(0.5) ? w[0].toUpperCase() + w.slice(1) : w
       }, count)
     }
     case 'punctuated':
-      return generateWords({ count, seed: `punct:${rng.int(1e9)}`, pool: english.slice(0, 600), punctuation: true })
+      return generateWords({ count, seed: `punct:${rng.int(1e9)}`, pool: pool.slice(0, 600), punctuation: true, possessive: pool === english })
     case 'common':
     default:
-      return takeUnique(rng, () => rng.pick(COMMON), count)
+      return takeUnique(rng, () => rng.pick(pool.slice(0, 200)), count)
   }
+}
+
+const gramCache = new WeakMap()
+/** The most frequent letter pairs and triples of a word list (common words count for more). */
+export function commonGrams(pool) {
+  if (gramCache.has(pool)) return gramCache.get(pool)
+  const top = (len, n) => {
+    const score = new Map()
+    pool.slice(0, 1000).forEach((w, i) => {
+      for (let k = 0; k + len <= w.length; k++) {
+        const g = w.slice(k, k + len).toLowerCase()
+        score.set(g, (score.get(g) ?? 0) + 1 / (i + 20))
+      }
+    })
+    return [...score].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n).map(([g]) => g)
+  }
+  const grams = [...top(2, 24), ...top(3, 8)]
+  gramCache.set(pool, grams)
+  return grams
 }
 
 /**
  * Words for a structured lesson.
  * @returns {string[]}
  */
-export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = baseLesson.id, count } = {}) {
+export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = baseLesson.id, count, pool = english } = {}) {
   const lesson = localizeLesson(baseLesson, layout)
   const rng = createRng(`${seed}:${lesson.id}:${layout}`)
   const n = count ?? lesson.words ?? 40
@@ -118,7 +136,7 @@ export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = b
     case 'keys': {
       const set = new Set(chars)
       const [minLen, maxLen] = lesson.wordLen ?? [3, 6]
-      const real = wordsUsing(set, { minLen: Math.max(2, minLen - 1), maxLen: maxLen + 2 })
+      const real = wordsUsing(set, { minLen: Math.max(2, minLen - 1), maxLen: maxLen + 2, pool })
       const focusReal = focus.length ? real.filter((w) => focus.some((f) => w.includes(f))) : real
       return takeUnique(rng, () => {
         if (lesson.guided || real.length < 12) return pseudoWord(rng, layout, chars, focus, minLen, maxLen)
@@ -128,10 +146,10 @@ export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = b
       }, n)
     }
     case 'ngrams': {
-      const grams = lesson.ngrams.filter((g) => [...g].every((c) => chars.includes(c)))
+      const grams = (pool === english ? lesson.ngrams : commonGrams(pool)).filter((g) => [...g].every((c) => chars.includes(c)))
       return takeUnique(rng, () => {
         const g = rng.pick(grams)
-        const real = english.slice(0, 1500).filter((w) => w.includes(g) && w.length <= 9)
+        const real = pool.slice(0, 1500).filter((w) => w.includes(g) && w.length <= 9)
         return real.length && rng.chance(0.6) ? rng.pick(real) : g + g + (rng.chance(0.4) ? g : '')
       }, n)
     }
@@ -145,7 +163,7 @@ export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = b
     }
     case 'corpus':
     default:
-      return corpusWords(rng, lesson.corpus ?? 'common', n)
+      return corpusWords(rng, lesson.corpus ?? 'common', n, pool)
   }
 }
 
@@ -158,9 +176,9 @@ export function generateLessonWords(baseLesson, { layout = 'qwerty-us', seed = b
  *  { kind: 'finger', fingerCodes: [...] }
  *  { kind: 'accuracy' | 'speed' | 'rhythm' | 'numbers' | 'punctuation' | 'shift' | 'visual' }
  */
-export function generatePracticeWords(spec, { layout = 'qwerty-us', seed = 'practice', count = 40 } = {}) {
+export function generatePracticeWords(spec, { layout = 'qwerty-us', seed = 'practice', count = 40, pool: words = english } = {}) {
   const rng = createRng(`${seed}:${spec.kind}:${layout}`)
-  const pool = english.slice(0, 2500)
+  const pool = words.slice(0, 2500)
 
   const scoreBy = (matcher) => {
     const scored = pool.map((w) => ({ w, s: matcher(w) })).filter((x) => x.s > 0)
@@ -180,18 +198,18 @@ export function generatePracticeWords(spec, { layout = 'qwerty-us', seed = 'prac
         for (const c of w) if (chars.has(c)) hits++
         return (hits / w.length) * Math.min(3, hits) * (w.length >= 3 ? 1 : 0.5)
       })
-      const words = pickFromScored(scored, count)
-      if (words.length >= 10) return words
+      const picked = pickFromScored(scored, count)
+      if (picked.length >= 10) return picked
       const all = Object.keys(LAYOUTS[layout].map).length ? [...chars] : []
       return takeUnique(rng, () => pseudoWord(rng, layout, all, all, 3, 6), count)
     }
     case 'bigrams': {
       const grams = spec.grams ?? []
       const scored = scoreBy((w) => grams.reduce((s, g) => s + (w.includes(g) ? 1 : 0), 0) - (w.length > 9 ? 0.5 : 0))
-      const words = pickFromScored(scored, count)
-      if (words.length >= 10) {
+      const picked = pickFromScored(scored, count)
+      if (picked.length >= 10) {
         // interleave a short drill of the bigram itself
-        return words.map((w, i) => (i % 5 === 4 && grams.length ? grams[i % grams.length].repeat(2) : w))
+        return picked.map((w, i) => (i % 5 === 4 && grams.length ? grams[i % grams.length].repeat(2) : w))
       }
       return takeUnique(rng, () => (grams.length ? rng.pick(grams).repeat(2 + rng.int(2)) : null), count)
     }
@@ -202,13 +220,13 @@ export function generatePracticeWords(spec, { layout = 'qwerty-us', seed = 'prac
         for (const c of w) if (chars.has(c)) hits++
         return hits >= 1 ? hits / w.length + 0.1 : 0
       })
-      const words = pickFromScored(scored, count)
-      return words.length >= 10 ? words : takeUnique(rng, () => pseudoWord(rng, layout, [...chars], [...chars], 3, 5), count)
+      const picked = pickFromScored(scored, count)
+      return picked.length >= 10 ? picked : takeUnique(rng, () => pseudoWord(rng, layout, [...chars], [...chars], 3, 5), count)
     }
     case 'words': {
       // the given words over and over, each round in a new order, never the same word twice in a row
       const list = spec.words ?? []
-      if (!list.length) return takeUnique(rng, () => rng.pick(COMMON), count)
+      if (!list.length) return takeUnique(rng, () => rng.pick(words.slice(0, 200)), count)
       const out = []
       const n = Math.min(count, Math.max(12, list.length * 6))
       while (out.length < n) {
@@ -224,28 +242,28 @@ export function generatePracticeWords(spec, { layout = 'qwerty-us', seed = 'prac
     }
     case 'accuracy':
       // common, medium-length words: slow, careful practice material
-      return takeUnique(rng, () => rng.pick(english.slice(0, 500).filter((w) => w.length >= 4)), count)
+      return takeUnique(rng, () => rng.pick(words.slice(0, 500).filter((w) => w.length >= 4)), count)
     case 'speed':
-      return takeUnique(rng, () => rng.pick(english.slice(0, 200)), count)
+      return takeUnique(rng, () => rng.pick(words.slice(0, 200)), count)
     case 'rhythm': {
       // uniform word length and hand alternation encourage an even beat
-      const alt = english.slice(0, 1500).filter((w) => w.length === 4 || w.length === 5)
+      const alt = words.slice(0, 1500).filter((w) => w.length === 4 || w.length === 5)
       return takeUnique(rng, () => rng.pick(alt), count)
     }
     case 'numbers':
-      return generateWords({ count, seed: `${seed}:num`, pool: english.slice(0, 300), numbers: true }).map((w, i) => (i % 3 === 0 ? String(rng.int(10000)) : w))
+      return generateWords({ count, seed: `${seed}:num`, pool: words.slice(0, 300), numbers: true }).map((w, i) => (i % 3 === 0 ? String(rng.int(10000)) : w))
     case 'punctuation':
-      return generateWords({ count, seed: `${seed}:p`, pool: english.slice(0, 500), punctuation: true, numbers: false })
+      return generateWords({ count, seed: `${seed}:p`, pool: words.slice(0, 500), punctuation: true, numbers: false, possessive: words === english })
     case 'shift':
       return takeUnique(rng, () => {
-        const w = rng.pick(english.slice(0, 1000))
+        const w = rng.pick(words.slice(0, 1000))
         return w[0].toUpperCase() + w.slice(1) + (rng.chance(0.3) ? rng.pick([',', '.', '?']) : '')
       }, count)
     case 'visual':
       // familiar words, so the challenge is attention rather than difficulty
-      return takeUnique(rng, () => rng.pick(english.slice(0, 400)), count)
+      return takeUnique(rng, () => rng.pick(words.slice(0, 400)), count)
     default:
-      return takeUnique(rng, () => rng.pick(COMMON), count)
+      return takeUnique(rng, () => rng.pick(words.slice(0, 200)), count)
   }
 }
 

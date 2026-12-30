@@ -192,6 +192,90 @@ async function race() {
   await a.ctx.close(); await b.ctx.close()
 }
 
+/** Practising in another language: offered, downloaded when chosen, kept, and carried by race links. */
+async function languages() {
+  const es = new Set((await import('../../src/data/words/es.js')).default)
+  const { default: fr } = await import('../../src/data/words/fr.js')
+  const a = await open({ device: { locale: 'es-MX' } })
+  await a.ctx.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const files = []
+  a.page.on('request', (r) => { const m = /assets\/(es|fr|de|pt|it|nl|sv|nb|da|fi)-/.exec(r.url()); if (m) files.push(m[1]) })
+  await go(a.page, '/'); await a.page.click('role=radio[name="25 words"]')
+  check('no other language is downloaded unasked', files.length === 0, files.join(' '))
+  await a.page.click('text=Switch to Español')
+  await a.page.waitForSelector('text=Switch to Español', { state: 'detached' }); await sleep(200)
+  const text = await words(a.page)
+  check('the suggested language is used', text.length === 25 && files.join() === 'es', `${files} ${text.slice(0, 5)}`)
+  check('without accents on a keyboard that has none', text.every((w) => /^[a-z]+$/.test(w)), text.join(' '))
+  await typeRun(a.page, { ms: 60 }); await a.page.waitForSelector('text=Challenge a friend')
+  await a.page.click('text=Challenge a friend'); await a.page.waitForSelector('text=Link copied')
+  const link = (await a.page.evaluate(() => navigator.clipboard.readText())).match(/https?:\S+/)[0]
+  check('the run is saved under its language', (await saved(a.page))[0]?.mode === 'words-25-es')
+  await go(a.page, '/analyze'); check('and listed with it', await a.page.locator('text=25 words · Español').count() >= 1)
+  await go(a.page, '/'); await a.page.click('text=options'); await a.page.click('role=switch[name="accents"]'); await sleep(200)
+  await a.page.click('role=radio[name="60s"]'); await sleep(200)
+  check('accents can be turned on', (await words(a.page)).every((w) => es.has(w)))
+
+  const b = await open() // an English visitor opens the Spanish race
+  await b.page.goto(link); await b.page.waitForSelector('.typing-word')
+  check('a race link brings its language', (await words(b.page)).join(' ') === text.join(' '), link)
+  await go(b.page, '/'); check('and does not change yours', await b.page.evaluate(() => !JSON.parse(localStorage.getItem('touchtype.prefs.v2')).language))
+
+  // the file does not download: say so, then try again
+  let gone = true
+  await b.page.route(/\/assets\/fr-.*\.js/, (r) => (gone ? r.abort() : r.continue()))
+  await b.page.click('text=options'); await b.page.selectOption('[aria-label="Practice language"]', 'fr')
+  await b.page.waitForSelector('text=The French words did not download'); gone = false
+  await b.page.click('text=Try again'); await b.page.waitForSelector('.typing-word')
+  check('a failed download can be repeated', (await words(b.page)).every((w) => fr.includes(w)))
+  await a.ctx.close(); await b.ctx.close()
+}
+
+/** Browser translation swaps every text node for its own elements, also in text that appears later. */
+async function translated() {
+  const { ctx, page } = await open()
+  await go(page, '/'); await page.click('role=radio[name="25 words"]'); await sleep(200)
+  const text = (await words(page)).join(' ')
+  await page.evaluate(() => {
+    const done = new WeakSet()
+    const translate = (t) => {
+      if (done.has(t) || !t.nodeValue.trim() || !t.parentElement || t.parentElement.closest('[translate=no], script, style, textarea')) return
+      const el = document.createElement('font')
+      const n = document.createTextNode(`«${t.nodeValue}»`)
+      done.add(n); el.append(n); t.parentNode.replaceChild(el, t)
+    }
+    const all = (root) => {
+      if (root.nodeType === 3) { translate(root); return }
+      const w = document.createTreeWalker(root, 4); const list = []
+      while (w.nextNode()) list.push(w.currentNode)
+      list.forEach(translate)
+    }
+    all(document.body)
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(all))).observe(document.body, { childList: true, subtree: true })
+  })
+  check('translation leaves the typing text alone', (await words(page)).join(' ') === text)
+  await typeRun(page, { ms: 60 }); await page.waitForSelector('text=«words per minute»')
+  await sleep(900); await page.click('button:has-text("Next test")'); await page.waitForSelector('.typing-word')
+  for (const name of ['Learn', 'Practice', 'Progress', 'Coach']) { await page.click(`nav a:has-text("${name}")`); await page.waitForSelector(`main h1:has-text("${name}")`) }
+  check('a translated page keeps working', await page.locator('text=/went wrong/').count() === 0)
+  await ctx.close()
+}
+
+/** Characters made with AltGr or an accent key. */
+async function specialKeys() {
+  const { ctx, page } = await open()
+  await page.addInitScript(() => localStorage.setItem('touchtype.test.settings', JSON.stringify({ mode: 'custom', customText: 'a{b [x] me@x.de fin' })))
+  await go(page, '/')
+  const cdp = await ctx.newCDPSession(page)
+  for (const ch of 'a{b [x] me@x.de') {
+    const e = { key: ch, code: 'Digit7', text: ch, modifiers: '{[]@'.includes(ch) ? 3 : 0 } // 3 = Ctrl + Alt
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...e }); await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...e, text: undefined })
+  }
+  await sleep(150)
+  check('symbols typed with AltGr arrive', await page.evaluate(() => [...document.querySelectorAll('.typing-word')].slice(0, 3).every((w) => [...w.children].every((l) => l.className === 'l c'))))
+  await ctx.close()
+}
+
 /** A beginner's first lesson on a 768-pixel-high laptop, typed with overlapping keys. */
 async function firstLesson() {
   const { ctx, page } = await open({ width: 1366, height: 650 })
@@ -349,7 +433,7 @@ async function offline() {
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), languages(), specialKeys(), translated(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

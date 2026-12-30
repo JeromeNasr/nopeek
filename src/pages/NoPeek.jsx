@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
 import { Button, Card } from '../components/ui.jsx'
-import { english } from '../data/english.js'
 import { useTraining } from '../data/trainingContext.js'
 import { makeSupplier } from '../engine/textSources.js'
 import { useEyeValue } from '../eye/useEye.js'
+import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { noPeekBest } from '../training/records.js'
 
 const plural = (n) => `${n} word${n === 1 ? '' : 's'}`
@@ -18,10 +19,12 @@ export default function NoPeek() {
   const best = noPeekBest(sessions)
   const [seed] = useState(() => Math.random().toString(36).slice(2))
   const [goalWords] = useState(best) // fixed for the visit, so saving a run does not restart it
+  const words = usePracticeWords()
+  const { pool } = words
   const makeRun = useCallback((attempt) => {
-    const supplier = makeSupplier({ pool: english.slice(0, 600) }, `${seed}:${attempt}`)
+    const supplier = makeSupplier({ pool: pool.slice(0, 600) }, `${seed}:${attempt}`)
     return { words: supplier(60), supplier, endless: true, goalWords: Math.max(goalWords ?? 0, 25) }
-  }, [seed, goalWords])
+  }, [seed, goalWords, pool])
   const meta = useMemo(() => ({
     mode: 'no-peek', title: 'no-peek run',
     headline: (r) => {
@@ -43,7 +46,7 @@ export default function NoPeek() {
         </p>
       </div>
       {ready
-        ? <SessionRunner makeRun={makeRun} meta={meta} endOnPeek nextLabel="Go again" />
+        ? pool ? <SessionRunner makeRun={makeRun} meta={meta} endOnPeek nextLabel="Go again" /> : <WordsStatus words={words} />
         : (
           <Card className="p-6">
             <h2 className="text-lg font-medium text-white">This one needs eye tracking</h2>

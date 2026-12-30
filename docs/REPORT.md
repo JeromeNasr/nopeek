@@ -252,3 +252,15 @@ Found by walking through the app as a new user at 1366x650 (a 768-pixel laptop m
 **Detection.** Until a keyboard is saved in Settings, the layout reported by the browser is used (Chromium). In other browsers it is recognised from typed keys once 40 of them clearly match another layout. Limits: layouts that differ only in accented letters (US and Danish, for example) cannot be told apart that way, so those have to be chosen by hand outside Chromium. The practice words are English on every layout.
 
 **Checked:** unit tests for every layout and lesson; browser tests for detection (reported and typed), AZERTY digits, failed background downloads and old tabs; Firefox and WebKit builds with real key events through a full lesson. **Not checked:** physical non-US keyboards, Safari itself.
+
+## 27. Practice in eleven languages, translated pages, AltGr
+
+**Languages.** Tests, races, drills, no-peek runs and lessons can use Spanish, French, German, Portuguese, Italian, Dutch, Swedish, Norwegian, Danish or Finnish words (`src/data/languages.js`, about 1,000 words each, from Monkeytype's lists). A list is 7–10 kB and is downloaded only when chosen. Visitors whose browser or keyboard points to one of these languages get a one-line offer below the test. "Accents" is on when the chosen keyboard can type every word and off otherwise; it can be switched. Race links carry the language, and each language has its own personal bests. Letters that need an accent key get a two-key hint on the on-screen keyboard. Quotes, code, passages, the daily challenge and the interface itself are English.
+
+**Translated pages.** Browser translation replaced the words to type and, because it moves nodes that React owns, finishing a run ended in "Something went wrong" (reproduced by simulating what translation does to the page). The typing text, live numbers, score and keyboard are now marked `translate="no"`, and `src/lib/translationSafe.js` keeps the rest working. Sentences that change while a page is translated may show the older translation.
+
+**AltGr.** Symbols such as `@ { [` were dropped when AltGr is reported as Ctrl + Alt. They are now accepted; other Ctrl and Alt combinations stay shortcuts.
+
+**Mistake analysis.** `ñ`, `é` and similar letters counted as symbols; they now count as letters.
+
+**Checked:** word lists against the matching keyboard layouts, all lessons in all languages, and browser tests for the offer, download, failure and retry, race links, records, AltGr and translation. **Not checked:** the word lists by native speakers, Google Translate itself, and physical keyboards.

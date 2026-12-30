@@ -1,5 +1,9 @@
 // Personal bests per kind of run, and a practice calendar. Pure functions over saved sessions.
+import { LANGUAGES } from '../data/languages.js'
 import { dayKey } from './goals.js'
+
+/** What a test is saved as. Other languages have their own records: their words are not equally long. */
+export const testMode = (t) => `${t.mode}-${t.mode === 'time' ? t.time : t.words}${t.source === 'words' && t.lang && t.lang !== 'en' ? `-${t.lang}` : ''}`
 
 /** Only runs of the same kind are comparable: a 15-second sprint is not a two-minute test. */
 export function runKind(s) {
@@ -21,8 +25,12 @@ export function previousBest(sessions, kind) {
   return best
 }
 
-const TEST_KINDS = /^(time-\d+|words-\d+|daily)$/
-const kindLabel = (k) => (k === 'daily' ? 'Daily challenge' : k.startsWith('time-') ? `${k.slice(5)} seconds` : `${k.slice(6)} words`)
+const TEST_KINDS = /^(?:(time|words)-(\d+)(?:-([a-z]{2}))?|daily)$/ // time-30, or time-30-es in another language
+function kindLabel(k) {
+  const [, type, n, lang] = TEST_KINDS.exec(k)
+  if (!type) return 'Daily challenge'
+  return `${n} ${type === 'time' ? 'seconds' : 'words'}${lang ? ` · ${LANGUAGES[lang] ?? lang}` : ''}`
+}
 /** A short name for any saved run, as shown in lists. */
 export function runLabel(s) {
   if (s.lesson_id) return `Lesson ${s.lesson_id}`
@@ -32,7 +40,11 @@ export function runLabel(s) {
   return TEST_KINDS.test(kind) ? kindLabel(kind) : kind === 'custom' ? 'Your own text' : kind
 }
 const PRACTICE_LABEL = { keys: 'chosen keys', finger: 'one finger', bigrams: 'letter pairs', words: 'slow words', shift: 'capitals', visual: 'eyes up' }
-const kindOrder = (k) => (k === 'daily' ? 2e6 : k.startsWith('time-') ? Number(k.slice(5)) : 1e6 + Number(k.slice(6)))
+function kindOrder(k) {
+  const [, type, n, lang] = TEST_KINDS.exec(k)
+  if (!type) return 9e6
+  return (lang ? 2e6 : 0) + (type === 'time' ? 0 : 1e6) + Number(n)
+}
 
 /** One row per kind of test: { kind, label, wpm, accuracy, at, runs }. */
 export function personalBests(sessions) {

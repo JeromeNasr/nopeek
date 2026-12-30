@@ -14,6 +14,7 @@ const MID = [',', ',', ',', ';', ':']
 /**
  * Generates `count` words. Same seed + options = same words.
  * punctuation: sentences with capitals, commas, full stops, quotes, brackets, hyphens.
+ * possessive: some words get an English 's.
  * numbers: ~1 in 6 tokens becomes a 1-4 digit number.
  */
 export function generateWords({
@@ -22,6 +23,7 @@ export function generateWords({
   pool = english.slice(0, 1000),
   punctuation = false,
   numbers = false,
+  possessive = true,
 } = {}) {
   const rng = createRng(seed)
   const out = []
@@ -40,7 +42,7 @@ export function generateWords({
     }
     prev = w
     if (punctuation) {
-      if (startOfSentence && /^[a-z]/.test(w)) w = w[0].toUpperCase() + w.slice(1)
+      if (startOfSentence && /^\p{Ll}/u.test(w)) w = w[0].toUpperCase() + w.slice(1)
       startOfSentence = false
       sinceBreak++
       const r = rng()
@@ -56,7 +58,7 @@ export function generateWords({
         w = `(${w})`
       } else if (r < 0.38 && i < count - 1) {
         w += '-' + rng.pick(pool)
-      } else if (r < 0.41 && /^[a-z]+$/.test(w)) {
+      } else if (possessive && r < 0.41 && /^[a-z]+$/.test(w)) {
         w += "'s"
       }
     }
@@ -107,9 +109,10 @@ export function makeSupplier(options, seedBase) {
  * One typing test from its settings. The same settings and seed always give the same text, including the words
  * added while a timed test runs, so a test can be repeated from a link.
  * @param {{mode:'time'|'words', time:number, words:number, source:'words'|'quotes'|'code', punctuation:boolean, numbers:boolean}} test
+ * @param {string[]} [pool]  the words of the test's language, most common first
  */
-export function buildTestRun(test, seed) {
-  const opts = { pool: english.slice(0, 1000), punctuation: test.punctuation, numbers: test.numbers }
+export function buildTestRun(test, seed, pool = english) {
+  const opts = { pool: pool.slice(0, 1000), punctuation: test.punctuation, numbers: test.numbers, possessive: (test.lang ?? 'en') === 'en' }
   const text = (n, sd) => {
     if (test.source === 'quotes') return quoteWords(sd).slice(0, n)
     if (test.source === 'code') return codeWords(sd, n)

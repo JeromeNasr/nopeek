@@ -19,7 +19,9 @@ Copyright (C) Monkeytype contributors.
 * **Ported** (rewritten in `src/engine/typingEngine.js`, following the originals): the input rules from
   `input/handlers/{before-insert-text,insert-text,before-delete,delete}.ts` and
   `input/helpers/{validation,fail-or-finish}.ts`, with Monkeytype's default settings.
-* **Not included**: Monkeytype's UI, themes, word lists, funboxes, account system or branding. Those parts are
+* **Word lists** for languages other than English (`src/data/words/`), from `frontend/static/languages/`: the 200-word and
+  1,000-word lists joined, without phrases, abbreviations and proper names.
+* **Not included**: Monkeytype's UI, themes, English word lists, funboxes, account system or branding. Those parts are
   bound to Monkeytype's own app (Solid components, global config, DOM) and are TouchType's own work here.
 * Small files marked "TouchType shim" let the unmodified files compile outside Monkeytype.
 
