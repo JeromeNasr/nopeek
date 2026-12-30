@@ -44,7 +44,7 @@ const navLinks = [
 ]
 
 const pillCls = ({ isActive }) =>
-  ['btn block rounded-full px-3.5 py-1.5 text-sm max-sm:px-2.5', isActive ? 'bg-zinc-800 text-white' : 'btn-flat text-zinc-500 hover:text-zinc-100'].join(' ')
+  ['btn block rounded-full px-3.5 py-1.5 text-sm max-sm:px-2.5 max-[22.4rem]:px-1 max-[22.4rem]:text-[0.8125rem] max-[22.4rem]:leading-5', isActive ? 'bg-zinc-800 text-white' : 'btn-flat text-zinc-500 hover:text-zinc-100'].join(' ')
 
 export function Logo() {
   return (
@@ -70,7 +70,7 @@ function Navbar() {
   const iconCls = ({ isActive }) => ['btn flex h-9 w-9 items-center justify-center rounded-full', isActive ? 'bg-zinc-800 text-white' : 'btn-flat text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100'].join(' ')
   return (
     <header className="chrome">
-      <nav aria-label="Main" className="mx-auto grid max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-y-3 px-6 py-5 max-sm:grid-cols-[1fr_auto]">
+      <nav aria-label="Main" className="mx-auto grid max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-y-3 px-6 py-5 max-sm:grid-cols-[1fr_auto] max-[22.4rem]:px-3">
         <NavLink to="/" aria-label="TouchType home" className="justify-self-start rounded-md"><Logo /></NavLink>
         <ul className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-1 max-sm:order-3 max-sm:col-span-2 max-sm:w-full max-sm:justify-between">
           {navLinks.map(({ to, label, key }) => (
@@ -93,8 +93,16 @@ function Navbar() {
   )
 }
 
+const TITLES = { '/learn': 'Learn', '/learn/fingers': 'Finger guide', '/practice': 'Practice', '/daily': 'Daily challenge', '/no-peek': 'No-peek run', '/race': 'Race a friend', '/analyze': 'Progress', '/improve': 'Coach', '/setup': 'Settings', '/login': 'Account' }
+const HOME_TITLE = document.title
+
 function Shell() {
   const { pathname } = useLocation()
+  // browser tabs, history and screen readers tell pages apart by their title
+  useEffect(() => {
+    const name = TITLES[pathname] ?? (/^\/learn\/\d/.test(pathname) ? `Lesson ${pathname.slice(7)}` : null)
+    document.title = name ? `${name} – TouchType` : HOME_TITLE
+  }, [pathname])
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   // warm the most likely next pages once the browser is idle
   useEffect(() => {

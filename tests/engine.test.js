@@ -247,6 +247,8 @@ describe('text generation', () => {
     expect(normalizeTypography('“Hi” – it’s…')).toBe('"Hi" - it\'s...')
     expect(parseCustomText('  one\ntwo   three ')).toEqual(['one', 'two', 'three'])
     expect(parseCustomText('', {})).toEqual([])
+    // copied from web pages and PDFs: invisible characters, and accents stored apart from their letter
+    expect(parseCustomText('two\u200Bthree\u00ADfour \uFEFF ni\u006E\u0303o')).toEqual(['twothreefour', 'ni\u00F1o'])
   })
   it('rng is reproducible', () => {
     const a = createRng('x'), b = createRng('x')

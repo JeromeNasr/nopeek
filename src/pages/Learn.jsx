@@ -131,7 +131,7 @@ function LessonInner({ id }) {
   }, [started])
 
   if (!lesson) {
-    return <div className="mx-auto max-w-3xl px-6 py-16"><EmptyState title="Lesson not found" action={<Button to="/learn">Back to Learn</Button>} /></div>
+    return <div className="mx-auto max-w-3xl px-6 py-16"><h1 className="sr-only">Lesson not found</h1><EmptyState title="Lesson not found" action={<Button to="/learn">Back to Learn</Button>} /></div>
   }
   const p = progress.byLesson[id]
 
@@ -151,7 +151,7 @@ function LessonInner({ id }) {
             <Card className="mb-6">
               <h2 className="mb-3 text-sm font-semibold  text-zinc-500">Keys in this lesson</h2>
               <Keyboard compact profile={profile} highlight={lesson.keys} target={lesson.focus} />
-              <p className="mt-3 text-xs text-zinc-500">Bright keys are practised here; the glowing ones are new. Colour and the L5…R5 badge show which finger owns each key.</p>
+              <p className="mt-3 text-xs text-zinc-500">Filled keys are new in this lesson, tinted ones you know already, faded ones are not used. The small label is the finger: L5 is the left little finger, R2 the right index finger.</p>
             </Card>
           )}
           <Card className="mb-6">

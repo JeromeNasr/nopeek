@@ -23,7 +23,17 @@ const TypingArea = forwardRef(function TypingArea(
     }
   }, [engine, ghostWpm, ghostLabel])
 
-  useImperativeHandle(ref, () => ({ update: () => surface.current?.update() }), [])
+  useImperativeHandle(ref, () => ({
+    update: () => surface.current?.update(),
+    /** In a very low window (or one zoomed in) the text can start below the edge: bring all of it into view. */
+    showWhole: () => {
+      const el = viewportRef.current
+      const { top, bottom } = el.getBoundingClientRect()
+      const view = window.visualViewport // without the on-screen keyboard of a phone
+      const from = view?.offsetTop ?? 0
+      if (top < from || bottom > from + (view?.height ?? window.innerHeight)) el.scrollIntoView({ block: 'center' })
+    },
+  }), [])
 
   return (
     <div className="relative" onMouseDown={(e) => { e.preventDefault(); if (!touch) onFocusRequest?.() }} onClick={touch ? onFocusRequest : undefined}>

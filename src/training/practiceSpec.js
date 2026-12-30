@@ -1,16 +1,24 @@
 // (De)serialise a practice spec to URL search params so exercises are linkable.
 
+import { codeToChar } from './keyboard.js'
+
+const KINDS = ['keys', 'bigrams', 'finger', 'words', 'accuracy', 'speed', 'rhythm', 'numbers', 'punctuation', 'shift', 'visual']
+const NEEDS = { keys: 'chars', bigrams: 'grams', finger: 'fingerCodes', words: 'words' }
+
+/** The drill a link describes. A link that was cut off or edited opens the accuracy drill instead. */
 export function specFromParams(params) {
   const kind = params.get('kind')
   if (!kind) return null
-  return {
+  const spec = {
     kind,
-    chars: (params.get('chars') ?? '').split('').filter(Boolean),
-    grams: (params.get('grams') ?? '').split(',').filter(Boolean),
-    fingerCodes: (params.get('codes') ?? '').split(',').filter(Boolean),
+    chars: [...new Set(params.get('chars') ?? '')].filter((c) => c.length === 1 && c.trim()).slice(0, 40),
+    grams: (params.get('grams') ?? '').split(',').filter((g) => /^\S{1,6}$/.test(g)).slice(0, 40),
+    fingerCodes: (params.get('codes') ?? '').split(',').filter((c) => codeToChar('qwerty-us', c, false)),
     words: (params.get('words') ?? '').split(',').filter((w) => /^[\p{L}'-]{1,30}$/u.test(w)).slice(0, 12),
-    label: params.get('label') ?? null,
+    label: params.get('label')?.slice(0, 80) ?? null,
   }
+  const usable = KINDS.includes(kind) && (!NEEDS[kind] || spec[NEEDS[kind]].length > 0)
+  return usable ? spec : { ...spec, kind: 'accuracy', label: null }
 }
 
 export function specToParams(spec) {

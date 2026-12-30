@@ -278,3 +278,17 @@ Found by walking through the app as a new user at 1366x650 (a 768-pixel laptop m
 **Memory.** After 3, 23 and 43 runs in one tab the page held the same number of elements and listeners, so finished runs are released.
 
 **Checked:** unit and browser tests for all of the above, Firefox and WebKit builds with real key events. **Not checked:** a real slow connection or an old laptop.
+
+## 29. Long texts, narrow and zoomed windows, damaged data
+
+**Drifting lines.** Each line of text was 1 to 2 pixels taller than the scrolling assumed. After a few dozen lines the line being typed sat in the wrong place and partly outside the window (measured: 41 to 79 pixels from the top, where it should always be 67). It now stays at 67 on a desktop window and at 50 on a phone-sized one for all 400 words tested.
+
+**Pasted text.** Invisible characters from web pages (soft hyphens, zero-width spaces) had to be typed although no key produces them; they are removed. Accents stored apart from their letter are joined to it. Words wider than the window, such as web addresses, break into lines.
+
+**Narrow and low windows.** Nothing is wider than the window at 320 pixels. At 200% zoom the text could start below the edge; the first key now brings all of it into view. In a narrow window the row of live numbers could wrap at the first correct letter and push the text down; it no longer wraps. The text size setting now also works on phones.
+
+**Damaged data and links.** One damaged entry in the saved runs stopped every page from loading; such entries are skipped. Drill links with missing parts open a normal drill instead of the word "undefined", and `/learn/constructor` says that there is no such lesson.
+
+**Accessibility.** Every page has its own title. An axe scan of 13 pages in the three themes reports one thing: the faded keys on the lesson keyboard have low contrast, which is intended because the lesson does not use them. Their finger labels are now hidden.
+
+**Checked:** 20 kinds of damaged data on 10 pages, 19 odd links and 9 odd texts, plus unit and browser tests. **Not checked:** real phones, real screen readers.

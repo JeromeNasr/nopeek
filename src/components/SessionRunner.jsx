@@ -44,9 +44,9 @@ function LiveHud({ engine, timeLimitMs, totalWords, endless }) {
   const { live, wi, started } = useEngineClock(engine, 250)
   const remaining = timeLimitMs ? Math.max(0, Math.ceil((timeLimitMs - live.elapsedMs) / 1000)) : null
   const label = 'text-xs text-zinc-500'
-  const value = 'font-serif text-4xl font-medium tabular-nums'
+  const value = 'font-serif text-4xl font-medium tabular-nums max-[22.4rem]:text-3xl'
   return (
-    <div className="flex items-end gap-8" translate="no" aria-label="Live statistics">
+    <div className="flex shrink-0 items-end gap-8 max-sm:gap-5" translate="no" aria-label="Live statistics">
       {timeLimitMs
         ? <div><p className={label}>time</p><p className={`${value} text-emerald-400`}>{started ? remaining : timeLimitMs / 1000}</p></div>
         : <div><p className={label}>words</p><p className={`${value} text-emerald-400`}>{endless ? wi : `${wi}/${totalWords}`}</p></div>}
@@ -260,6 +260,7 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
     if (eyeEngine.current !== engine) {
       eyeEngine.current = engine
       eye.startSession(t)
+      surfaceRef.current?.showWhole()
     }
   }, [engine])
 
@@ -546,9 +547,10 @@ export default function SessionRunner({ makeRun, meta, lesson = null, showKeyboa
 
   return (
     <div className={cx('mx-auto w-full max-w-4xl', guide !== 'off' && 'with-kb')}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+      {/* never wraps: a new line here would push the text down while someone types */}
+      <div className="mb-4 flex items-end justify-between gap-4">
         <LiveHud engine={engine} timeLimitMs={run.timeLimitMs} totalWords={totalWords} endless={run.endless} />
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex min-w-0 flex-col items-end gap-1 text-right">
           <div className="chrome max-sm:pointer-coarse:hidden"><EyeStatus actionable /></div>
           {/* outside the focus-mode chrome: the reminder must stay visible while typing */}
           <EyesUpHint />

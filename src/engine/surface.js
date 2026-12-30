@@ -66,8 +66,8 @@ export class TypingSurface {
     const frag = document.createDocumentFragment()
     for (let i = this.wordEls.length; i < want; i++) {
       const w = document.createElement('span')
-      w.className = 'typing-word'
       const text = e.words[i]
+      w.className = text.length > 12 ? 'typing-word long' : 'typing-word'
       for (let k = 0; k < text.length; k++) {
         const l = document.createElement('span')
         l.className = 'l'

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compactOldSessions } from '../src/data/repo.js'
 import { generatePracticeWords } from '../src/training/generator.js'
+import { LESSON_BY_ID } from '../src/training/lessons.js'
 import { specFromParams, specToParams } from '../src/training/practiceSpec.js'
 import { awayMs, noPeekBest, personalBests, practiceCalendar, previousBest, runKind } from '../src/training/records.js'
 
@@ -60,6 +61,15 @@ describe('drilling exact words', () => {
   })
   it('ignores junk in the link', () => {
     expect(specFromParams(new URLSearchParams('kind=words&words=<img>,ok,1;2')).words).toEqual(['ok'])
+  })
+  it('opens a normal drill when a link is cut off or edited', () => {
+    for (const q of ['kind=keys', 'kind=keys&chars=', 'kind=keys&chars=😀', 'kind=bigrams&grams=', 'kind=finger&codes=Nope', 'kind=words&words=', 'kind=zzz', 'kind=constructor']) {
+      const spec = specFromParams(new URLSearchParams(q))
+      expect(spec.kind, q).toBe('accuracy')
+      for (const w of generatePracticeWords(spec)) expect(w).not.toMatch(/undefined/)
+    }
+    expect(specFromParams(new URLSearchParams('kind=finger&codes=KeyF,Nope')).fingerCodes).toEqual(['KeyF'])
+    expect(LESSON_BY_ID.constructor ?? LESSON_BY_ID.toString).toBeUndefined()
   })
 })
 

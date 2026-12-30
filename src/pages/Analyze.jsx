@@ -163,7 +163,7 @@ export default function Analyze() {
         {summary.trend && <p className="mt-3 text-sm text-zinc-400">Newer half vs older half: speed {summary.trend.wpm >= 0 ? '+' : ''}{r1(summary.trend.wpm)} WPM, accuracy {summary.trend.accuracy >= 0 ? '+' : ''}{r1(summary.trend.accuracy)} points.</p>}
       </Card>
 
-      <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">
+      <div className="mt-8 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <PracticeCalendar sessions={sessions} />
         <Card>
           <h2 className="text-lg font-semibold text-white">Personal bests</h2>

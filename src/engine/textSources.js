@@ -70,6 +70,8 @@ export function generateWords({
 /** Replace typographic characters that most keyboards cannot type. */
 export function normalizeTypography(text) {
   return text
+    .normalize('NFC') // letter + separate accent -> the one letter a keyboard types
+    .replace(/[\u00AD\u200B\u200E\u200F\u2060\uFEFF]/g, '') // invisible, comes along when copying from web pages
     .replace(/[‘’‛]/g, "'")
     .replace(/[“”‟]/g, '"')
     .replace(/[–—−]/g, '-')

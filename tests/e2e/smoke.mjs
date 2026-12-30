@@ -457,6 +457,49 @@ async function slowStart() {
   await ctx.close()
 }
 
+async function longAndOddTexts() {
+  const words = Array.from({ length: 170 }, (_, i) => ['river', 'stone', 'light', 'under', 'paper'][i % 5])
+  for (const width of [1200, 390]) {
+    const { ctx, page } = await open({ width })
+    await page.addInitScript((t) => localStorage.setItem('touchtype.test.settings', JSON.stringify({ mode: 'custom', customText: t })), words.join(' '))
+    await go(page, '/')
+    const line = async () => { await sleep(350); return page.evaluate(() => document.querySelector('.caret').getBoundingClientRect().top - document.querySelector('.typing-viewport').getBoundingClientRect().top) }
+    await page.keyboard.type(words.slice(0, 40).join(' ') + ' '); const early = await line()
+    await page.keyboard.type(words.slice(40, 160).join(' ') + ' '); const late = await line()
+    check(`${width} px: the line being typed stays in place in a long text`, Math.abs(early - late) <= 1, `${early} ${late}`)
+    await ctx.close()
+  }
+  const { ctx, page } = await open({ width: 640, height: 360 }) // a 1280 x 720 laptop at 200% zoom
+  await page.addInitScript((t) => localStorage.setItem('touchtype.test.settings', JSON.stringify({ mode: 'custom', customText: t })), 'https://example.com/' + 'a'.repeat(300) + ' end')
+  await go(page, '/')
+  check('a word wider than the window is broken into lines', await page.evaluate(() => document.querySelector('.typing-word').getBoundingClientRect().width <= document.querySelector('.typing-viewport').clientWidth))
+  await page.keyboard.type('h')
+  check('in a low window the first key brings the whole text into view', await page.evaluate(() => { const r = document.querySelector('.typing-viewport').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight }))
+  await ctx.close()
+  const small = await open({ width: 320, height: 640 })
+  let wide = []
+  for (const p of ['/', '/learn', '/learn/1.1', '/practice', '/analyze', '/improve', '/setup', '/daily', '/race']) {
+    await go(small.page, p)
+    if (await small.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(p)
+  }
+  check('320 px: no page is wider than the window', wide.length === 0, wide.join(' '))
+  check('each page has its own title', await small.page.title() === 'Race a friend – TouchType', await small.page.title())
+  await small.ctx.close()
+}
+
+async function damagedData() {
+  const { ctx, page } = await open()
+  await page.addInitScript(() => {
+    const good = { id: 'ok', created_at: new Date().toISOString(), mode: 'time-30', wpm: 51, accuracy: 97, duration_seconds: 30, tracking: { status: 'disabled' } }
+    localStorage.setItem('touchtype.sessions.v1', JSON.stringify([null, 5, 'x', {}, { ...good, id: 'broken', created_at: null }, good]))
+    localStorage.setItem('touchtype.keyboard.v1', '"nonsense"')
+  })
+  for (const p of ['/', '/analyze', '/improve', '/learn/constructor', '/practice?kind=keys']) await go(page, p)
+  await go(page, '/analyze')
+  check('damaged saved data does not hide the runs that are fine', await page.locator('text=No sessions yet').count() === 0 && await page.locator('text=went wrong').count() === 0)
+  await ctx.close()
+}
+
 async function safeguards() {
   const { ctx, page } = await open()
   await go(page, '/')
@@ -491,7 +534,7 @@ async function offline() {
 }
 
 try {
-  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), languages(), specialKeys(), translated(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards(), twoTabs(), overnight(), slowStart()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
+  await Promise.all([typePage(), timedLessonProgressBackup(), dailyChallenge(), phoneWidth(), phoneTyping(), race(), languages(), specialKeys(), translated(), firstLesson(), otherKeyboards(), oldTab(), offline(), camera(), safeguards(), twoTabs(), overnight(), slowStart(), longAndOddTexts(), damagedData()].map((p) => p.catch((e) => check('section completed', false, e.message.slice(0, 600)))))
   check('no console errors or security-policy violations', problems.length === 0, [...new Set(problems)].slice(0, 4).join(' | '))
   check('no requests to other sites', external.size === 0, [...external].join(' '))
 } finally {

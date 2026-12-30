@@ -143,7 +143,9 @@ html[data-typing="1"] .chrome { opacity: 0; pointer-events: none; }
 html[data-typefont="sans"] .typing-viewport { font-family: var(--font-sans); font-size: calc(1.85rem * var(--type-scale)); letter-spacing: -0.01em; }
 html[data-typefont="mono"] .typing-viewport { font-family: var(--font-mono); font-size: calc(1.6rem * var(--type-scale)); }
 .typing-words { position: relative; display: flex; flex-wrap: wrap; column-gap: 0.32em; will-change: transform; transition: transform 0.2s var(--ease); }
-.typing-word { display: inline-block; position: relative; white-space: pre; border-bottom: 2px solid transparent; line-height: calc(2.6rem * var(--type-scale)); margin: calc(0.35rem * var(--type-scale)) 0; }
+.typing-word { display: inline-block; position: relative; white-space: pre; border-bottom: 2px solid transparent; line-height: calc(2.6rem * var(--type-scale)); margin: calc(0.35rem * var(--type-scale)) 0 calc(0.35rem * var(--type-scale) - 2px); } /* -2px: the border must not make a row taller than the viewport's line height, or long runs drift */
+/* may be wider than the window (a web address, a small phone): break it, with rows as far apart as the others */
+.typing-word.long { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: calc(3.3rem * var(--type-scale)); margin: 0 0 -2px; }
 .typing-word.word-error { border-bottom-color: var(--bad); }
 .l { color: var(--todo); }
 .l.c { color: var(--n-100); }
@@ -177,7 +179,8 @@ html[data-caret="underline"] .caret { width: 0.55em; height: 2px; margin-top: ca
   color: var(--n-400); background: var(--n-800);
   font-family: var(--font-mono);
 }
-.kb-key.dim { opacity: 0.3; }
+.kb-key.dim { opacity: 0.5; }
+.kb-key.dim .badge { display: none; }
 .kb-key.target { background: var(--accent) !important; color: var(--on-accent); border-color: transparent !important; }
 .kb-key.target .badge { opacity: 0.8; }
 .kb-key .badge { position: absolute; bottom: 1px; right: 3px; font-size: 0.5rem; opacity: 0.6; }
@@ -201,10 +204,11 @@ html[data-lite="1"] .card, html[data-lite="1"] .kb-key { box-shadow: none; }
 }
 
 @media (max-width: 640px) {
-  .typing-viewport { font-size: 1.35rem; line-height: 2.4rem; height: calc(2.4rem * 3); }
-  html[data-typefont="sans"] .typing-viewport { font-size: 1.25rem; }
-  html[data-typefont="mono"] .typing-viewport { font-size: 1.1rem; }
-  .typing-word { line-height: 1.9rem; margin: 0.25rem 0; }
+  .typing-viewport { font-size: calc(1.35rem * var(--type-scale)); line-height: calc(2.4rem * var(--type-scale)); height: calc(2.4rem * 3 * var(--type-scale)); }
+  html[data-typefont="sans"] .typing-viewport { font-size: calc(1.25rem * var(--type-scale)); }
+  html[data-typefont="mono"] .typing-viewport { font-size: calc(1.1rem * var(--type-scale)); }
+  .typing-word { line-height: calc(1.9rem * var(--type-scale)); margin: calc(0.25rem * var(--type-scale)) 0 calc(0.25rem * var(--type-scale) - 2px); }
+  .typing-word.long { line-height: calc(2.4rem * var(--type-scale)); margin: 0 0 -2px; }
   .caret, .ghost { height: 1.5rem; margin-top: 0.2rem; }
   .kb { --u: 1.5rem; font-size: 0.52rem; gap: 0.14rem; }
   .kb-row { gap: 0.14rem; }

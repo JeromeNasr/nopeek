@@ -14,7 +14,12 @@ export function serveDist(port = 0, dir = join(root, 'dist')) {
   const zipped = new Map()
   const rx = (s) => new RegExp(`^${s}$`)
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    let path = '/'
+    try {
+      path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    } catch {
+      return res.writeHead(400).end('bad address')
+    }
     let file = normalize(join(dir, path))
     if (!file.startsWith(dir)) return res.writeHead(403).end()
     if (!existsSync(file) || statSync(file).isDirectory()) {

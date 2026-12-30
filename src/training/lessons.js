@@ -234,7 +234,8 @@ export const LESSONS = [
   },
 ]
 
-export const LESSON_BY_ID = Object.fromEntries(LESSONS.map((l) => [l.id, l]))
+/** No prototype: the id comes from the address bar, and "constructor" is not a lesson. */
+export const LESSON_BY_ID = Object.assign(Object.create(null), Object.fromEntries(LESSONS.map((l) => [l.id, l])))
 
 const LETTERS = [...'abcdefghijklmnopqrstuvwxyz']
 const localized = new Map()

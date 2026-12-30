@@ -25,7 +25,8 @@ export const newId = () =>
 
 export function readLocalSessions() {
   const list = readJSON(SESSIONS_KEY, [])
-  return Array.isArray(list) ? list : []
+  // one damaged entry must not take the whole history (and every page that reads it) down
+  return Array.isArray(list) ? list.filter((s) => s && typeof s.id === 'string' && typeof s.created_at === 'string') : []
 }
 
 /** Old runs shrink to their result (about 0.5 kB), so years of history and bests fit in the browser. */
