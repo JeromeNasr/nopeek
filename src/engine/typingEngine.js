@@ -140,6 +140,7 @@ export class TypingEngine {
       wi: this.wi,
       pos,
       pexp: pos > 0 && pos <= word.length ? word[pos - 1] : null,
+      nexp: word[pos + 1] ?? null,
       prevCode: this._lastCode,
       dt: this._lastKeyAt == null ? null : t - this._lastKeyAt,
       prevOk: this._lastOk,

@@ -5,9 +5,10 @@ import {
 } from '../src/training/keyboard.js'
 import { localizeLesson, LESSONS, STAGES, computeProgress, evaluateRun, LESSON_BY_ID } from '../src/training/lessons.js'
 import { generateLessonWords, generatePracticeWords, charsForCodes } from '../src/training/generator.js'
-import { aggregateAnalyses, analyzeKeystrokes, areAdjacent, detectWeaknesses, weaknessTrend, wilsonLower } from '../src/training/analysis.js'
+import { aggregateAnalyses, analyzeKeystrokes, areAdjacent, chanceOf, detectWeaknesses, weaknessTrend, wilsonLower } from '../src/training/analysis.js'
 import { buildRecommendations } from '../src/training/recommender.js'
 import { generateWords } from '../src/engine/textSources.js'
+import { TypingEngine } from '../src/engine/typingEngine.js'
 import { simulate } from './helpers/typist.js'
 
 describe('keyboard model', () => {
@@ -232,6 +233,38 @@ describe('mistake analysis on simulated typists', () => {
     expect(w.keys[0].finger).toBe('lm')
     // the E→R adjacent slip should show up as a confusion
     expect(w.confusions.some((c) => c.expected === 'KeyE' && c.typed === 'KeyR' && c.adjacent)).toBe(true)
+  })
+
+  it('blames only the real mistake, not the letters after it', () => {
+    const type = (word, typed) => {
+      const e = new TypingEngine({ words: [word, 'end'] })
+      ;[...typed].forEach((ch, i) => (ch === '<' ? e.backspace({ t: i * 150 }) : e.insertChar(ch, { t: i * 150, code: ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}` })))
+      const a = analyzeKeystrokes(e.log, profile)
+      return { slips: a.slips, wrong: Object.keys(a.keys).filter((k) => a.keys[k].err), mix: Object.keys(a.confusions), pairs: Object.keys(a.bigrams).filter((g) => a.bigrams[g].err) }
+    }
+    expect(type('world', 'wrld ')).toMatchObject({ slips: { skip: 1 }, wrong: ['KeyO'], mix: [] })
+    expect(type('world', 'wrold ')).toMatchObject({ slips: { swap: 1 }, wrong: [], mix: [] })
+    expect(type('world', 'wworld ')).toMatchObject({ slips: { double: 1 }, wrong: [], mix: [] })
+    expect(type('world', 'wprld ')).toMatchObject({ slips: { key: 1 }, wrong: ['KeyO'], mix: ['KeyO>KeyP'] })
+    expect(type('world', 'wporld ')).toMatchObject({ slips: { key: 1 }, wrong: ['KeyO'], mix: ['KeyO>KeyP'] })
+    // corrected, then a second real mistake in the same word
+    expect(type('world', 'wpr<<orls<d ')).toMatchObject({ slips: { key: 2 }, wrong: ['KeyO', 'KeyD'], mix: ['KeyO>KeyP', 'KeyD>KeyS'] })
+  })
+
+  it('reports a letter pair only when it is worse than its weak key explains', () => {
+    const key = (n, err) => ({ n, err, ms: n * 150, k: n })
+    const agg = { keys: { KeyR: key(200, 30), KeyE: key(400, 4), KeyT: key(300, 3), KeyH: key(200, 2) }, bigrams: { er: key(60, 9), th: key(60, 9), he: key(60, 1) }, confusions: {}, chars: {}, shift: { n: 0, err: 0 } }
+    const w = detectWeaknesses(agg, profile)
+    expect(w.keys.map((k) => k.code)).toEqual(['KeyR'])
+    expect(w.bigrams.map((b) => b.gram)).toEqual(['th']) // er is wrong just as often, but so is every R
+  })
+
+  it('knows how likely a number of mistakes is by chance', () => {
+    expect(chanceOf(0, 50, 0.02)).toBe(1)
+    expect(chanceOf(1, 10, 0.1)).toBeCloseTo(1 - 0.9 ** 10, 10)
+    expect(chanceOf(2, 10, 0.1)).toBeCloseTo(1 - 0.9 ** 10 - 10 * 0.1 * 0.9 ** 9, 10)
+    expect(chanceOf(1200, 20000, 0.05)).toBeLessThan(1e-6) // long histories do not underflow to "certain"
+    expect(chanceOf(1000, 20000, 0.05)).toBeGreaterThan(0.4)
   })
 
   it('does not invent weaknesses for a clean typist', () => {

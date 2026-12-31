@@ -3,7 +3,7 @@ import { compactOldSessions } from '../src/data/repo.js'
 import { generatePracticeWords } from '../src/training/generator.js'
 import { LESSON_BY_ID } from '../src/training/lessons.js'
 import { specFromParams, specToParams } from '../src/training/practiceSpec.js'
-import { awayMs, noPeekBest, personalBests, practiceCalendar, previousBest, runKind } from '../src/training/records.js'
+import { awayMs, noPeekBest, personalBests, practiceCalendar, previousBest, runKind, runLabel, testMode } from '../src/training/records.js'
 
 const run = (o) => ({ mode: 'time-30', wpm: 60, accuracy: 96, created_at: '2026-12-01T12:00:00Z', duration_seconds: 30, ...o })
 
@@ -16,6 +16,15 @@ describe('personal bests', () => {
     expect(runKind(run({ mode: 'daily-2026-12-22' }))).toBe('daily')
     expect(runKind(s[4])).toBe('lesson-1.1')
     expect(personalBests(s).map((r) => [r.label, r.wpm, r.runs])).toEqual([['15 seconds', 90, 1], ['30 seconds', 70, 3]])
+  })
+  it('keep code, quotes and punctuation apart from plain words', () => {
+    const t = { mode: 'time', time: 30, source: 'words', lang: 'en' }
+    const modes = [t, { ...t, punctuation: true }, { ...t, numbers: true, lang: 'es' }, { ...t, source: 'code' }, { ...t, source: 'quotes', punctuation: true }].map(testMode)
+    expect(modes).toEqual(['time-30', 'time-30-mixed', 'time-30-es-mixed', 'time-30-code', 'time-30-quotes'])
+    expect(modes.map((mode) => runLabel({ mode }))).toEqual(['30 seconds', '30 seconds · mixed text', '30 seconds · Español · mixed text', '30 seconds · code', '30 seconds · quotes'])
+    const s = [run({ wpm: 80 }), run({ mode: 'time-30-code', wpm: 45 })]
+    expect(previousBest(s, 'time-30-code')).toBe(45)
+    expect(personalBests(s).map((r) => [r.label, r.wpm])).toEqual([['30 seconds', 80], ['30 seconds · code', 45]])
   })
   it('no-peek best counts only runs where tracking was reliable', () => {
     const np = (status, noPeekWords) => run({ mode: 'no-peek', tracking: { status, noPeekWords } })

@@ -292,3 +292,29 @@ Found by walking through the app as a new user at 1366x650 (a 768-pixel laptop m
 **Accessibility.** Every page has its own title. An axe scan of 13 pages in the three themes reports one thing: the faded keys on the lesson keyboard have low contrast, which is intended because the lesson does not use them. Their finger labels are now hidden.
 
 **Checked:** 20 kinds of damaged data on 10 pages, 19 odd links and 9 odd texts, plus unit and browser tests. **Not checked:** real phones, real screen readers.
+
+## 30. What the coach concludes, checked with simulated typists
+
+The mistake analysis compared each typed letter with the letter expected at that position. After one skipped or extra letter, every later letter of the word counted as a mistake on a key that was pressed correctly. It also flagged weak keys and pairs with a formula that is too easily convinced by a few mistakes.
+
+`classifySlips` (`src/training/analysis.js`) now works out what happened: wrong key, letter left out, two letters swapped, or key pressed twice. Later letters of the same word are ignored until the mistake is corrected. A key, finger or pair is reported only if chance is an unlikely explanation (exact binomial test against the rest of the person's typing), and a pair only if it is worse than its second key alone. Speed and accuracy are unchanged; they still come from Monkeytype's code.
+
+Measured with simulated typists whose weak spots are known (wrong keys, omissions, swaps, extra keys; corrected at once, late or never):
+
+| | before | after |
+|---|---|---|
+| flagged keys that really are weak (five settings) | 88-98% | 98-100% |
+| weak keys found, 12% against 4% elsewhere | 43% | 51% |
+| weak keys found, other settings | 69-95% | 63-94% |
+| told about a weak key without having one (3% errors everywhere) | 42 of 200 | 22 of 200 |
+| reported mix-ups that really happened | 57-59% | 100% |
+| letter pairs reported: right / wrong (200 typists) | 125 / 851 | 139 / 50 |
+| error rate shown for ordinary keys, set to 2% | 3.0% | 1.5% |
+
+The last row is below 2% because swaps and double presses are now counted separately. These typists are a model, not people, and the limits were chosen on the same kind of model, so expect real results to be less clean. Runs saved before this version keep their old analysis, and the coach reads the last 30 runs, so it takes about 30 new runs until only the new analysis counts.
+
+Progress shows how mistakes happen once there are 20 of them, and the coach suggests rhythm practice when swapped letters are common.
+
+**Records.** Code, quotes and words with punctuation or numbers now have their own personal bests. Older runs of those kinds stay among the plain ones, because their text was not saved.
+
+**Long runs.** Handling a key took about 3 ms (median, 6x slower processor) at the start, after 300 and after 900 words.

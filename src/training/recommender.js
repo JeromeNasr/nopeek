@@ -97,6 +97,18 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
     })
   }
 
+  // 4b. Letters in the wrong order
+  const slipTotal = Object.values(agg.slips).reduce((a, b) => a + b, 0)
+  const swaps = agg.slips.swap ?? 0
+  if (swaps >= 8 && swaps / slipTotal >= 0.25) {
+    recs.push({
+      id: 'swaps', priority: 62, kind: 'rhythm', title: 'Letters in the wrong order',
+      reason: 'You often find both keys but press them in the wrong order. That usually means one hand gets ahead of the other; an even beat fixes it.',
+      evidence: [`${swaps} of ${slipTotal} recent mistakes were two swapped letters`],
+      action: { type: 'practice', label: 'Rhythm practice', spec: { kind: 'rhythm' } },
+    })
+  }
+
   // 5. Accuracy
   if (Number.isFinite(acc) && acc < 94) {
     recs.push({

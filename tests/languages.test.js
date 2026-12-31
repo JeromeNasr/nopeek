@@ -71,7 +71,7 @@ describe('practice languages', () => {
 
   it('other languages have their own records', () => {
     expect(testMode({ mode: 'time', time: 30, source: 'words', lang: 'es' })).toBe('time-30-es')
-    expect(testMode({ mode: 'time', time: 30, source: 'code', lang: 'es' })).toBe('time-30')
+    expect(testMode({ mode: 'time', time: 30, source: 'code', lang: 'es' })).toBe('time-30-code')
     expect(testMode({ mode: 'words', words: 25, source: 'words' })).toBe('words-25')
     const run = (mode, wpm) => ({ mode, wpm, accuracy: 97, created_at: '2026-01-01' })
     expect(runKind(run('time-30-es'))).toBe('time-30-es')

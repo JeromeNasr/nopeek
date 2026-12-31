@@ -14,6 +14,43 @@ const MAX_BIGRAMS = 80
 
 const bump = (obj, key, init) => (obj[key] ??= init())
 
+/**
+ * What really went wrong at each mistake. One skipped or extra letter puts every later letter of the word in
+ * the wrong place, so counting wrong positions would blame keys that were pressed perfectly well.
+ * Returns, per log entry, undefined (not a mistake) or:
+ *   'key' another key was hit · 'skip' a letter was left out · 'swap' two letters in the wrong order
+ *   'double' the previous key was pressed twice · 'echo' only wrong because of an earlier mistake in the word
+ */
+export function classifySlips(log) {
+  const kinds = new Array(log.length)
+  let wi = -1
+  let wrong = [] // position in the word -> still wrong
+  let shift = -1 // position from which all letters are out of place, until it is corrected
+  log.forEach((e, i) => {
+    if (e.type !== 'c' || e.exp == null) return
+    if (e.wi !== wi) {
+      wi = e.wi
+      wrong = []
+      shift = -1
+    }
+    const pos = e.pos ?? wrong.length
+    wrong.length = Math.min(wrong.length, pos) // anything after this was deleted
+    if (shift >= pos) shift = -1
+    wrong[pos] = !e.ok
+    if (e.ok) return
+    if (shift >= 0 || wrong[pos - 1]) {
+      kinds[i] = 'echo'
+      return
+    }
+    const next = log[i + 1]
+    const then = next?.type === 'c' && next.wi === wi && next.pos === pos + 1 ? next.ch : null
+    if (e.ch === e.nexp) kinds[i] = then === e.exp ? 'swap' : 'skip'
+    else kinds[i] = e.ch === e.pexp ? 'double' : 'key'
+    if (kinds[i] === 'skip' || kinds[i] === 'double' || then === e.exp) shift = kinds[i] === 'swap' ? -1 : pos
+  })
+  return kinds
+}
+
 /** Per-session analysis object. Small enough to store as JSON on the session row. */
 export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
   const layout = profile.layout
@@ -21,13 +58,15 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
   const confusions = {} // "expected>typed" codes
   const bigrams = {} // "ab" -> {n, err, ms, k}
   const chars = {} // char class counters
+  const slips = {} // kind of mistake -> count
+  const kinds = classifySlips(log)
   const intervals = []
   let pauses = 0
   let extra = 0
   let shiftN = 0
   let shiftErr = 0
 
-  for (const e of log) {
+  for (const [i, e] of log.entries()) {
     if (e.type !== 'c' && e.type !== 's') continue
     if (e.type === 's') {
       if (e.dt != null && e.prevOk && e.dt <= MAX_DT) intervals.push(e.dt)
@@ -37,6 +76,16 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
       extra++
       continue
     }
+    const kind = kinds[i]
+    if (kind === 'echo') continue
+    if (kind) slips[kind] = (slips[kind] ?? 0) + 1
+    if (kind === 'swap') {
+      // both keys were found, only the order was wrong: that is about the pair
+      const b = bump(bigrams, e.exp + e.nexp, () => ({ n: 0, err: 0, ms: 0, k: 0 }))
+      b.n++
+      b.err++
+    }
+    if (kind === 'swap' || kind === 'double') continue
     const target = charToKey(layout, e.exp)
     if (!target) continue
     const k = bump(keys, target.code, () => ({ n: 0, err: 0, ms: 0, k: 0 }))
@@ -51,7 +100,7 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
     if (!e.ok) {
       k.err++
       cc.err++
-      if (e.code && e.code !== target.code) {
+      if (kind === 'key' && e.code && e.code !== target.code) {
         const key = `${target.code}>${e.code}`
         confusions[key] = (confusions[key] ?? 0) + 1
       }
@@ -90,6 +139,7 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
     bigrams: Object.fromEntries(bigramEntries),
     chars,
     shift: { n: shiftN, err: shiftErr },
+    slips,
     extra,
     rhythm: rhythmStats(intervals, log, pauses),
   }
@@ -186,7 +236,7 @@ function mergeStat(into, from) {
 
 /** Merge many per-session analyses into a single aggregate. */
 export function aggregateAnalyses(list) {
-  const agg = { sessions: 0, keys: {}, confusions: {}, bigrams: {}, chars: {}, shift: { n: 0, err: 0 }, extra: 0, peekKeys: {} }
+  const agg = { sessions: 0, keys: {}, confusions: {}, bigrams: {}, chars: {}, shift: { n: 0, err: 0 }, slips: {}, extra: 0, peekKeys: {} }
   for (const a of list) {
     if (!a || a.v !== 1) continue
     agg.sessions++
@@ -201,6 +251,7 @@ export function aggregateAnalyses(list) {
     agg.shift.n += a.shift?.n ?? 0
     agg.shift.err += a.shift?.err ?? 0
     agg.extra += a.extra ?? 0
+    for (const [c, n] of Object.entries(a.slips ?? {})) agg.slips[c] = (agg.slips[c] ?? 0) + n
     for (const [c, n] of Object.entries(a.peek?.keys ?? {})) agg.peekKeys[c] = (agg.peekKeys[c] ?? 0) + n
   }
   return agg
@@ -255,8 +306,32 @@ export function wilsonLower(errors, n, z = 1.64) {
   return Math.max(0, (centre - margin) / denom)
 }
 
+/** Probability of at least `errors` mistakes in `n` presses if the true error rate were `p`. */
+export function chanceOf(errors, n, p) {
+  let log = n * Math.log(1 - p) // logarithms: the terms get too small for ordinary numbers
+  let below = 0
+  for (let i = 0; i < errors; i++) {
+    below += Math.exp(log)
+    log += Math.log((n - i) / (i + 1)) + Math.log(p / (1 - p))
+  }
+  return Math.max(0, 1 - below)
+}
+
+/**
+ * Is this part (a key, a finger, a pair) really worse than the rest of someone's typing, or just unlucky?
+ * With 26 keys, something always looks bad by chance. The limits were chosen with simulated typists whose
+ * weak keys are known (docs/REPORT.md, section 30).
+ * `expected`: an error rate that is already explained by something else.
+ */
+function clearlyWorse(part, totalN, totalErr, limit = 0.02, expected = 0) {
+  const others = (totalErr - part.err) / Math.max(1, totalN - part.n)
+  return chanceOf(part.err, part.n, Math.min(0.9, Math.max(0.015, others * 1.2, expected))) < limit
+}
+
 const KEY_MIN = 10
 const BIGRAM_MIN = 6
+/** Three of 60 wrong says more than two of 8, so rank by the cautious estimate. */
+const pairScore = (b) => wilsonLower(b.err, b.n) + (b.slowRatio ?? 0) / 4
 
 /**
  * Finds statistically supported weaknesses. Requires minimum sample sizes and
@@ -286,8 +361,7 @@ export function detectWeaknesses(agg, profile = DEFAULT_KEYBOARD_PROFILE) {
     if (s.n < KEY_MIN) continue
     const rate = s.err / s.n
     const lower = wilsonLower(s.err, s.n)
-    // supported if the conservative estimate still exceeds the user's overall rate by a margin
-    if (s.err >= 3 && lower > Math.max(0.03, baseErr * 1.3)) {
+    if (s.err >= 3 && clearlyWorse(s, totalN, totalErr)) {
       out.keys.push({ code, n: s.n, err: s.err, rate, lower, finger: profileFingerOfCode(profile, code), score: lower - baseErr })
     }
     if (baseMs && s.k >= 8) {
@@ -324,7 +398,7 @@ export function detectWeaknesses(agg, profile = DEFAULT_KEYBOARD_PROFILE) {
   for (const [f, s] of Object.entries(fingerAgg)) {
     if (s.n < 40) continue
     const rate = s.err / s.n
-    if (rate >= 0.05 && wilsonLower(s.err, s.n) > baseErr * 1.25) out.fingers.push({ finger: f, n: s.n, err: s.err, rate })
+    if (rate >= 0.04 && clearlyWorse(s, totalN, totalErr, 0.01)) out.fingers.push({ finger: f, n: s.n, err: s.err, rate })
   }
   out.fingers.sort((a, b) => b.rate - a.rate)
 
@@ -340,11 +414,14 @@ export function detectWeaknesses(agg, profile = DEFAULT_KEYBOARD_PROFILE) {
     const fa = kA && profileFingerOfCode(profile, kA.code)
     const fb = kB && profileFingerOfCode(profile, kB.code)
     const sameFinger = !!fa && fa === fb && g[0] !== g[1]
-    if ((slow && slow >= 1.5) || (b.err >= 2 && errRate >= Math.max(0.1, baseErr * 2))) {
+    // a pair with a weak key in it is no news: it has to be worse than its second key alone
+    const key = kB && agg.keys[kB.code]
+    const wrong = b.err >= 3 && clearlyWorse(b, totalN, totalErr, 0.02, key?.n >= KEY_MIN ? key.err / key.n : 0)
+    if ((slow && slow >= 1.5) || wrong) {
       out.bigrams.push({ gram: g, n: b.n, err: b.err, errRate, meanMs: b.k ? b.ms / b.k : null, slowRatio: slow, sameFinger })
     }
   }
-  out.bigrams.sort((a, b) => (b.errRate + (b.slowRatio ?? 0) / 4) - (a.errRate + (a.slowRatio ?? 0) / 4))
+  out.bigrams.sort((a, b) => pairScore(b) - pairScore(a))
 
   for (const [cls, s] of Object.entries(agg.chars)) {
     if (s.n >= 25 && s.err / s.n > Math.max(0.06, baseErr * 1.6)) out.classes.push({ cls, n: s.n, rate: s.err / s.n })

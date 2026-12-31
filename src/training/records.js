@@ -2,8 +2,15 @@
 import { LANGUAGES } from '../data/languages.js'
 import { dayKey } from './goals.js'
 
-/** What a test is saved as. Other languages have their own records: their words are not equally long. */
-export const testMode = (t) => `${t.mode}-${t.mode === 'time' ? t.time : t.words}${t.source === 'words' && t.lang && t.lang !== 'en' ? `-${t.lang}` : ''}`
+/**
+ * What a test is saved as, for example time-30, time-30-es or words-25-code. Texts that are not equally hard have
+ * their own records: other languages, code, quotes, and words mixed with punctuation or numbers.
+ */
+export function testMode(t) {
+  const words = t.source === 'words' || !t.source
+  const text = words ? (t.punctuation || t.numbers ? 'mixed' : '') : t.source
+  return [t.mode, t.mode === 'time' ? t.time : t.words, words && t.lang && t.lang !== 'en' ? t.lang : '', text].filter(Boolean).join('-')
+}
 
 /** Only runs of the same kind are comparable: a 15-second sprint is not a two-minute test. */
 export function runKind(s) {
@@ -25,11 +32,12 @@ export function previousBest(sessions, kind) {
   return best
 }
 
-const TEST_KINDS = /^(?:(time|words)-(\d+)(?:-([a-z]{2}))?|daily)$/ // time-30, or time-30-es in another language
+const TEST_KINDS = /^(?:(time|words)-(\d+)(?:-([a-z]{2}))?(?:-(code|quotes|mixed))?|daily)$/
+const TEXTS = { code: 'code', quotes: 'quotes', mixed: 'mixed text' }
 function kindLabel(k) {
-  const [, type, n, lang] = TEST_KINDS.exec(k)
+  const [, type, n, lang, text] = TEST_KINDS.exec(k)
   if (!type) return 'Daily challenge'
-  return `${n} ${type === 'time' ? 'seconds' : 'words'}${lang ? ` · ${LANGUAGES[lang] ?? lang}` : ''}`
+  return [`${n} ${type === 'time' ? 'seconds' : 'words'}`, lang && (LANGUAGES[lang] ?? lang), TEXTS[text]].filter(Boolean).join(' · ')
 }
 /** A short name for any saved run, as shown in lists. */
 export function runLabel(s) {
@@ -41,9 +49,9 @@ export function runLabel(s) {
 }
 const PRACTICE_LABEL = { keys: 'chosen keys', finger: 'one finger', bigrams: 'letter pairs', words: 'slow words', shift: 'capitals', visual: 'eyes up' }
 function kindOrder(k) {
-  const [, type, n, lang] = TEST_KINDS.exec(k)
+  const [, type, n, lang, text] = TEST_KINDS.exec(k)
   if (!type) return 9e6
-  return (lang ? 2e6 : 0) + (type === 'time' ? 0 : 1e6) + Number(n)
+  return (lang ? 2e6 : 0) + (text ? 4e6 : 0) + (type === 'time' ? 0 : 1e6) + Number(n)
 }
 
 /** One row per kind of test: { kind, label, wpm, accuracy, at, runs }. */

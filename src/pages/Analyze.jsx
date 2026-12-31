@@ -45,6 +45,15 @@ function Q({ title, tone, items, empty }) {
   )
 }
 
+const SLIPS = { key: 'wrong key', skip: 'letter left out', swap: 'two letters swapped', double: 'key pressed twice' }
+/** How the mistakes happened, most common first. */
+function SlipLine({ slips }) {
+  const total = Object.values(slips).reduce((a, b) => a + b, 0)
+  if (total < 20) return null
+  const parts = Object.entries(slips).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${SLIPS[k]} ${Math.round((n / total) * 100)}%`)
+  return <p className="mt-4 text-sm text-zinc-400">How your mistakes happen: <span className="text-zinc-200">{parts.join(' · ')}</span></p>
+}
+
 function Table({ head, rows, empty }) {
   if (!rows.length) return <p className="text-sm text-zinc-500">{empty}</p>
   return (
@@ -183,6 +192,7 @@ export default function Analyze() {
             <Table head={['Key', 'Errors', 'Presses', 'Finger']} empty="No key stands out as a problem."
               rows={w.keys.slice(0, 8).map((k) => [codeLabel(layout, k.code), `${Math.round(k.rate * 100)}%`, k.n, FINGERS[k.finger]?.label ?? '—'])} />
           )}
+          {hasKeyData && <SlipLine slips={rec.agg.slips} />}
           {hasKeyData && w.slowKeys.length > 0 && (
             <div className="mt-4"><h3 className="mb-2 text-sm font-medium text-zinc-300">Slowest keys</h3>
               <Table head={['Key', 'Avg gap', 'vs typical']} empty="" rows={w.slowKeys.slice(0, 5).map((k) => [codeLabel(layout, k.code), `${Math.round(k.meanMs)} ms`, `${k.ratio.toFixed(1)}×`])} /></div>
