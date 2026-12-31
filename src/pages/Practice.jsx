@@ -83,8 +83,8 @@ export default function Practice() {
       {personalised.length === 0 ? (
         <EmptyState title={sessions.length ? 'No clear weakness found yet' : 'Nothing personalised yet'}>
           {sessions.length
-            ? 'Your recent sessions do not show a weakness that is statistically supported. Keep practising and recommendations will appear when there is enough evidence.'
-            : 'Complete a lesson or a test and TouchType will start finding patterns in your mistakes, rhythm and eye data.'}
+            ? 'Your recent runs show no clear weakness. Drills made for you appear here as soon as there is one.'
+            : 'After a few runs, drills made from your own mistakes appear here.'}
         </EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">

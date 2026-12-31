@@ -6,7 +6,7 @@
 
 import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
 import { onOtherTab } from '../data/otherTabs.js'
-import { buildProfile, preflight, profileUsable } from './calibration.js'
+import { buildProfile, cleanSamples, preflight, PROFILE_FIT, profileUsable } from './calibration.js'
 import { GazeTracker, paramsFor, STATE } from './classifier.js'
 import { isLite } from '../lib/prefs.js'
 import { SessionTally } from './tally.js'
@@ -36,6 +36,7 @@ class EyeSession {
     this.profile = readJSON(PROFILE_KEY)
     if (this.profile && !profileUsable(this.profile)) this.profile = this.profile?.ok === false ? this.profile : null
     if (!this.profile) this._upgradeFromStoredSamples()
+    else if (this.profile.ok && this.profile.fit !== PROFILE_FIT) this._refit()
     this.runtime = { phase: 'off', error: null, fps: 0, inferenceMs: 0, delegate: null }
     this.live = emptyLive()
     this.issues = []
@@ -93,6 +94,20 @@ class EyeSession {
       /* keep going uncalibrated */
     }
     removeKey(OLD_SAMPLES_KEY)
+  }
+
+  /** Profiles are fitted better now than when this one was made: fit its numbers again, once. */
+  _refit() {
+    const samples = readJSON(SAMPLES_KEY)
+    if (!samples?.screenSegments?.length || !samples?.downSegments?.length) return
+    try {
+      const next = buildProfile(this._dataFrom(samples))
+      // a working calibration is never replaced by one that does not work
+      this.profile = next.ok ? { ...next, createdAt: this.profile.createdAt } : { ...this.profile, fit: PROFILE_FIT }
+      writeJSON(PROFILE_KEY, this.profile)
+    } catch {
+      /* keep the profile there is */
+    }
   }
 
   // ---- store plumbing ------------------------------------------------------
@@ -172,31 +187,37 @@ class EyeSession {
    * looking at the screen / keyboard, add it to the stored calibration data and refit.
    * @param {'screen'|'down'} label
    */
-  teach(label, { delayMs = 0, ms = 1800, onStart, onEnd } = {}) {
+  async teach(label, { delayMs = 0, ms = 1800, onStart, onEnd } = {}) {
     const stored = readJSON(SAMPLES_KEY)
-    if (!stored || this.runtime.phase !== 'running') return Promise.resolve(null)
+    if (!stored || this.runtime.phase !== 'running') return null
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
+    onStart?.()
+    const { samples } = await this._collect(ms, 16, label === 'down')
+    onEnd?.()
+    if (samples.length < 12) return null
+    // the calibration itself always stays, together with the latest corrections
+    const [key, first] = label === 'down' ? ['downSegments', 2] : ['screenSegments', 6]
+    const next = { ...stored, [key]: [...stored[key].slice(0, first), ...[...stored[key].slice(first), compact(samples)].slice(-6)] }
+    const profile = buildProfile(this._dataFrom(next))
+    // a correction must never destroy a working calibration
+    if (profile.ok) {
+      writeJSON(SAMPLES_KEY, next)
+      this._setProfile(profile)
+    }
+    return profile
+  }
+
+  /** Collects pictures of the face for `ms`, and longer (up to three times) when a slow computer delivers few of them. */
+  _collect(ms, frames, lookingDown = false) {
+    this.beginCapture(lookingDown)
+    const t0 = performance.now()
     return new Promise((resolve) => {
-      setTimeout(() => {
-        onStart?.()
-        this.beginCapture()
-        setTimeout(() => {
-          onEnd?.()
-          const { samples } = this.endCapture()
-          if (samples.length < 12) {
-            resolve(null)
-            return
-          }
-          const key = label === 'down' ? 'downSegments' : 'screenSegments'
-          const next = { ...stored, [key]: [...stored[key], compact(samples)].slice(-12) }
-          const profile = buildProfile(this._dataFrom(next))
-          // a correction must never destroy a working calibration
-          if (profile.ok) {
-            writeJSON(SAMPLES_KEY, next)
-            this._setProfile(profile)
-          }
-          resolve(profile)
-        }, ms)
-      }, delayMs)
+      const check = () => {
+        const t = performance.now() - t0
+        if (t >= ms && (this.captureCount() >= frames || t >= ms * 3)) resolve(this.endCapture())
+        else setTimeout(check, 50)
+      }
+      setTimeout(check, ms)
     })
   }
 
@@ -214,16 +235,12 @@ class EyeSession {
   }
 
   /** Capture ~1.5 s of screen-looking and re-centre the baseline (after a posture change). */
-  recenter(ms = 1500) {
-    if (!this.gaze || this.runtime.phase !== 'running') return Promise.resolve(false)
-    this.beginCapture()
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const { samples } = this.endCapture()
-        resolve(this.gaze ? this.gaze.recenter(samples) : false)
-        this._emit()
-      }, ms)
-    })
+  async recenter(ms = 1500) {
+    if (!this.gaze || this.runtime.phase !== 'running') return false
+    const { samples } = await this._collect(ms, 12)
+    const ok = this.gaze ? this.gaze.recenter(samples) : false
+    this._emit()
+    return ok
   }
 
   clearCalibration() {
@@ -318,8 +335,9 @@ class EyeSession {
 
   // ---- calibration capture ----------------------------------------------------
 
-  beginCapture() {
-    this._capture = { samples: [], brightness: [] }
+  /** @param {boolean} [lookingDown] the user is asked to look at the keyboard meanwhile */
+  beginCapture(lookingDown = false) {
+    this._capture = { samples: [], brightness: [], lookingDown }
   }
 
   endCapture() {
@@ -330,8 +348,10 @@ class EyeSession {
     return { samples: c.samples, brightness: b.length ? b.reduce((x, y) => x + y, 0) / b.length : null }
   }
 
+  /** How many pictures the calibration can really use so far: blinks and misread faces do not count. */
   captureCount() {
-    return this._capture?.samples.length ?? 0
+    const c = this._capture
+    return c ? cleanSamples(c.samples, c).length : 0
   }
 
   // ---- typing sessions ----------------------------------------------------------

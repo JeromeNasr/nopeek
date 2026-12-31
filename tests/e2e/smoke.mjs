@@ -106,7 +106,22 @@ async function timedLessonProgressBackup() {
   await go(page, '/no-peek')
   check('no-peek run explains it needs eye tracking', await page.locator('text=This one needs eye tracking').count() === 1)
   await go(page, '/analyze')
-  check('progress: calendar, bests and heatmap', await page.locator('text=Practice calendar').count() === 1 && await page.locator('text=Personal bests').count() === 1 && await page.locator('text=as you really type it').count() === 1)
+  const overview = await page.locator('main').innerText()
+  check('progress: speed, what to do next, calendar', [/(You type|Your first \w+:) \d+ words per minute/, /Do this next/, /Practice calendar/].every((x) => x.test(overview)), overview.slice(0, 300))
+  await page.click('nav[aria-label="Progress views"] >> text=Keys'); await page.waitForSelector('text=as you really type it')
+  await page.click('nav[aria-label="Progress views"] >> text=History'); await page.waitForSelector('text=Personal bests')
+  await page.goBack()
+  check('progress: each view has its own address, so "back" works', page.url().endsWith('?view=keys') && await page.locator('text=as you really type it').isVisible())
+  const tooWide = []
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const view of ['', '?view=keys', '?view=eyes', '?view=history', '?view=nonsense']) {
+      await go(page, `/analyze${view}`); await sleep(150)
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || !document.querySelector('main h1'))) tooWide.push(`${view} at ${width}`)
+    }
+  }
+  check('progress: every view fits a phone', tooWide.length === 0, tooWide.join(', '))
+  await page.setViewportSize({ width: 1280, height: 800 }); await go(page, '/analyze')
   if (shots) await page.screenshot({ path: join(shots, 'progress.png'), fullPage: true })
 
   await go(page, '/setup')
@@ -211,7 +226,7 @@ async function languages() {
   await a.page.click('text=Challenge a friend'); await a.page.waitForSelector('text=Link copied')
   const link = (await a.page.evaluate(() => navigator.clipboard.readText())).match(/https?:\S+/)[0]
   check('the run is saved under its language', (await saved(a.page))[0]?.mode === 'words-25-es')
-  await go(a.page, '/analyze'); check('and listed with it', await a.page.locator('text=25 words · Español').count() >= 1)
+  await go(a.page, '/analyze?view=history'); check('and listed with it', await a.page.locator('text=25 words · Español').count() >= 1)
   await go(a.page, '/'); await a.page.click('text=options'); await a.page.click('role=switch[name="accents"]'); await sleep(200)
   await a.page.click('role=radio[name="60s"]'); await sleep(200)
   check('accents can be turned on', (await words(a.page)).every((w) => es.has(w)))
@@ -409,10 +424,10 @@ async function twoTabs() {
   await b.locator('button', { hasText: /^mono/i }).first().click()
   const saved = await b.evaluate(() => JSON.parse(localStorage.getItem('touchtype.prefs.v2')))
   check('two tabs: a setting made in one survives a change in the other', saved.theme === 'moss' && saved.typeFont === 'mono', JSON.stringify(saved))
-  await go(b, '/analyze'); await b.waitForSelector('text=No sessions yet')
+  await go(b, '/analyze'); await b.waitForSelector('text=Nothing typed yet')
   await go(a, '/'); await a.click('role=radio[name="25 words"]'); await typeRun(a)
   await a.waitForSelector('text=Saved on this device')
-  await b.waitForSelector('text=No sessions yet', { state: 'detached' })
+  await b.waitForSelector('text=Nothing typed yet', { state: 'detached' })
   check('two tabs: a run finished in one appears in the other', true)
   // the other way round, in the middle of a run: nothing may restart it
   await go(a, '/practice?kind=speed'); await a.keyboard.type((await a.locator('.typing-word').first().textContent()) + ' ')
@@ -494,9 +509,12 @@ async function damagedData() {
     localStorage.setItem('touchtype.sessions.v1', JSON.stringify([null, 5, 'x', {}, { ...good, id: 'broken', created_at: null }, good]))
     localStorage.setItem('touchtype.keyboard.v1', '"nonsense"')
   })
-  for (const p of ['/', '/analyze', '/improve', '/learn/constructor', '/practice?kind=keys']) await go(page, p)
-  await go(page, '/analyze')
-  check('damaged saved data does not hide the runs that are fine', await page.locator('text=No sessions yet').count() === 0 && await page.locator('text=went wrong').count() === 0)
+  const broken = []
+  for (const p of ['/', '/improve', '/learn/constructor', '/practice?kind=keys', '/analyze?view=keys', '/analyze?view=eyes', '/analyze?view=history', '/analyze']) {
+    await go(page, p)
+    if (await page.locator('text=went wrong').count() > 0) broken.push(p)
+  }
+  check('damaged saved data does not hide the runs that are fine', broken.length === 0 && /^Your first run: 51 words per minute at 97.0% accuracy/m.test(await page.locator('main').innerText()), broken.join(' '))
   await ctx.close()
 }
 

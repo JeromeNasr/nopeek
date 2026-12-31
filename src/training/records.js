@@ -34,6 +34,21 @@ export function previousBest(sessions, kind) {
 
 const TEST_KINDS = /^(?:(time|words)-(\d+)(?:-([a-z]{2}))?(?:-(code|quotes|mixed))?|daily)$/
 const TEXTS = { code: 'code', quotes: 'quotes', mixed: 'mixed text' }
+
+const isEveryday = (s) => /^(time|words)-\d+(?!.*-code$)/.test(runKind(s))
+/**
+ * Runs whose speed can be compared over time. Lessons, drills, code and the daily challenge are harder than ordinary text on
+ * purpose, so someone who practises a lot would look slower. They only count while there are hardly any tests.
+ */
+export function everydayRuns(sessions, min = 5) {
+  const tests = sessions.filter(isEveryday)
+  return tests.length >= min ? { runs: tests, word: 'test' } : { runs: sessions, word: 'run' }
+}
+/** The same for "lately": the tests among the last runs, or simply the last runs. */
+export function recentRuns(sessions, n = 10) {
+  const tests = sessions.slice(-4 * n).filter(isEveryday).slice(-n)
+  return tests.length >= 3 ? tests : sessions.slice(-n)
+}
 function kindLabel(k) {
   const [, type, n, lang, text] = TEST_KINDS.exec(k)
   if (!type) return 'Daily challenge'

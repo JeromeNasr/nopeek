@@ -92,7 +92,7 @@ export function EyeSummary({ tracking, history = [] }) {
     return <Notice tone="warn" title="Eye tracking is not calibrated">Nothing was measured. <Link className="underline" to="/setup#eye">Calibrate</Link> (under a minute).</Notice>
   }
   if (t.status === TRACKING_STATUS.UNAVAILABLE) {
-    return <Notice tone="warn" title="Eye tracking was unavailable for most of this run">Only {pct(t.coverage ?? 0)} of the run could be measured (camera or face not visible), so no visual-discipline score is given. This is not counted as good or bad discipline.{lostTimeAdvice(t, 0.05) && <span className="mt-1 block">{lostTimeAdvice(t, 0.05).text}</span>}</Notice>
+    return <Notice tone="warn" title="Eye tracking was unavailable for most of this run">Only {pct(t.coverage ?? 0)} of the run could be measured (camera or face not visible), so this run has no score for your eyes. It does not count as good or bad.{lostTimeAdvice(t, 0.05) && <span className="mt-1 block">{lostTimeAdvice(t, 0.05).text}</span>}</Notice>
   }
   const advice = lostTimeAdvice(t)
   const tip = advice && <p className="mt-3 rounded-lg bg-zinc-800 px-3 py-2 text-sm text-zinc-300"><strong className="font-medium text-zinc-100">About {Math.round(advice.share * 100)}% of the run was hard to read.</strong> {advice.text}</p>
@@ -121,14 +121,14 @@ export function EyeSummary({ tracking, history = [] }) {
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-medium text-white">Visual discipline</h3>
-          <p className="mt-0.5 text-sm text-zinc-400">Share of tracked time your eyes were not on the keyboard.</p>
+          <h3 className="font-medium text-white">Eyes on the screen</h3>
+          <p className="mt-0.5 text-sm text-zinc-400">Share of the tracked time in which you did not look at the keyboard.</p>
         </div>
         <p className="text-3xl font-semibold tabular-nums text-white">{t.discipline}%</p>
       </div>
       {delta != null && (
         <p className={cx('mt-2 text-sm', delta >= 1 ? 'text-emerald-400' : delta <= -1 ? 'text-[color:var(--warn)]' : 'text-zinc-400')}>
-          {delta >= 1 ? `Up ${delta.toFixed(0)} points` : delta <= -1 ? `Down ${Math.abs(delta).toFixed(0)} points` : 'About the same'} compared with your last {prior.length} tracked session{prior.length === 1 ? '' : 's'}.
+          {delta >= 1 ? `Up ${delta.toFixed(0)} points` : delta <= -1 ? `Down ${Math.abs(delta).toFixed(0)} points` : 'About the same'} compared with your last {prior.length} tracked run{prior.length === 1 ? '' : 's'}.
         </p>
       )}
       {rows}

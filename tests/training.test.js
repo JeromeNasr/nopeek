@@ -9,6 +9,7 @@ import { aggregateAnalyses, analyzeKeystrokes, areAdjacent, chanceOf, detectWeak
 import { buildRecommendations } from '../src/training/recommender.js'
 import { generateWords } from '../src/engine/textSources.js'
 import { TypingEngine } from '../src/engine/typingEngine.js'
+import { createRng } from '../src/engine/random.js'
 import { simulate } from './helpers/typist.js'
 
 describe('keyboard model', () => {
@@ -323,6 +324,52 @@ describe('mistake analysis on simulated typists', () => {
   })
 })
 
+describe('slow keys and pairs', () => {
+  const profile = normalizeProfile({})
+  const typist = (seed, n, opts) => Array.from({ length: n }, (_, i) => {
+    const words = generateWords({ count: 60, seed: `sk${seed}${i}` })
+    return analyzeKeystrokes(simulate(words, { wpm: 50, jitter: 0.6, pause: 0.03, wordStart: 1.4, seed: `${seed}-${i}`, ...opts }).engine.log, profile)
+  })
+  const slowOf = (...a) => {
+    const w = detectWeaknesses(aggregateAnalyses(typist(...a)), profile)
+    return { keys: w.slowKeys.map((k) => k.code), pairs: w.bigrams.map((b) => b.gram) }
+  }
+
+  it('names nothing when nothing is slow, in spite of hesitations', () => {
+    let named = 0
+    for (let s = 0; s < 25; s++) named += Object.values(slowOf(`plain${s}`, 3)).flat().length
+    expect(named).toBeLessThanOrEqual(1) // 25 typists; about ten each before
+  })
+  it('names the key that takes longer, and only that one', () => {
+    for (const [ch, code] of [['m', 'KeyM'], ['u', 'KeyU'], ['w', 'KeyW']]) expect(slowOf(ch, 6, { slowKeys: { [ch]: 1.9 } }), ch).toEqual({ keys: [code], pairs: [] })
+  })
+  it('names the pair, not its second key, when the key is fine elsewhere', () => {
+    for (const g of ['ou', 'er', 'nd']) {
+      const r = slowOf(g, 14, { slowPairs: { [g]: 2 } })
+      expect(r.pairs, g).toEqual([g])
+      expect(r.keys, g).not.toContain(`Key${g[1].toUpperCase()}`)
+    }
+  })
+  it('does not trust timings saved by older versions, but keeps their mistakes', () => {
+    const old = typist('old', 6, { slowKeys: { m: 1.9 }, errorByChar: { e: 0.3 } }).map((a) => ({ ...a, timing: undefined }))
+    const w = detectWeaknesses(aggregateAnalyses(old), profile)
+    expect(w.slowKeys).toEqual([])
+    expect(w.keys[0].code).toBe('KeyE')
+  })
+  it('turns into a drill for exactly those keys', () => {
+    const sessions = typist('coach', 6, { slowKeys: { m: 1.9 } }).map((analysis, i) => ({ analysis, wpm: 50, accuracy: 98, consistency: 70, created_at: String(i) }))
+    const r = buildRecommendations({ sessions, profile }).recs.find((x) => x.id === 'slow-keys')
+    expect(r.title).toMatch(/: M$/)
+    expect(r.action.spec).toMatchObject({ kind: 'keys', chars: ['m'] })
+  })
+  it('does not call luck an improvement', () => {
+    const rng = createRng('luck')
+    const same = () => Array.from({ length: 12 }, () => ({ keys: { KeyR: { n: 25, err: Array.from({ length: 25 }, () => rng() < 0.12).filter(Boolean).length } } }))
+    const called = Array.from({ length: 200 }, () => weaknessTrend(same(), ['KeyR']).status).filter((x) => x !== 'steady').length
+    expect(called).toBeLessThan(30) // 15%; two in three before
+  })
+})
+
 describe('recommendations', () => {
   const profile = normalizeProfile({})
   const mk = (n, opts) =>
@@ -345,7 +392,12 @@ describe('recommendations', () => {
     expect(r).toBeTruthy()
     expect(r.title).toMatch(/S/)
     expect(r.action.spec.chars).toContain('s')
-    expect(r.evidence[0]).toMatch(/errors over \d+ presses/)
+    expect(r.evidence[0]).toMatch(/^S: \d+% missed over \d+ presses, mostly A instead$/)
+  })
+
+  it('a missing rhythm value is not a rhythm of zero', () => {
+    const sessions = mk(4, { baseError: 0, tag: 'no-rhythm' }).map((s) => ({ ...s, accuracy: 98, consistency: null, keyConsistency: null }))
+    expect(buildRecommendations({ sessions, profile, attempts: [] }).recs.map((r) => r.id)).not.toContain('rhythm')
   })
 
   it('suggests rhythm work for accurate but erratic typists, not accuracy work', () => {
@@ -400,7 +452,7 @@ describe('goals', () => {
   })
 })
 
-import { narrative, summarizeHistory } from '../src/training/dashboard.js'
+import { headline, narrative, summarizeHistory } from '../src/training/dashboard.js'
 
 describe('dashboard summary and narrative', () => {
   const mkS = (i, o = {}) => ({ created_at: new Date(2026, 10, 1 + i, 10).toISOString(), wpm: 40, accuracy: 96, consistency: 70, duration_seconds: 30, tracking: { status: 'unavailable' }, ...o })
@@ -432,11 +484,33 @@ describe('dashboard summary and narrative', () => {
     expect(few.good).toEqual([])
     const rows = Array.from({ length: 10 }, (_, i) => mkS(i, { wpm: 30 + i * 2, accuracy: 97 + (i % 2) }))
     const n = narrative(summarizeHistory(rows, now), { recs: [], weak: { enoughData: false } }, profile)
-    expect(n.good.some((g) => /Accurate/.test(g.text))).toBe(true)
-    expect(n.improved.some((g) => g.text === 'Speed')).toBe(true)
-    for (const item of [...n.good, ...n.improved]) expect(item.evidence).toBeTruthy()
+    expect(n.good.map((g) => g.text)).toEqual(expect.arrayContaining(['You are getting faster', 'Accurate typing']))
+    for (const item of n.good) expect(item.evidence).toBeTruthy()
     // no eye claims when nothing was measured
-    expect([...n.good, ...n.bad, ...n.improved].some((i) => /discipline|keyboard/i.test(i.text))).toBe(false)
+    expect([...n.good, ...n.bad].some((i) => /eyes|look/i.test(i.text))).toBe(false)
+  })
+
+  it('compares tests with tests: hard drills do not make anyone look slower', () => {
+    const tests = Array.from({ length: 10 }, (_, i) => mkS(i, { mode: 'time-30', wpm: 40 + i }))
+    const drills = Array.from({ length: 10 }, (_, i) => mkS(10 + i, { mode: 'practice-keys', practice_kind: 'keys', wpm: 20, accuracy: 85 }))
+    const s = summarizeHistory([...tests, ...drills, mkS(20, { mode: 'time-30-code', wpm: 15 })], now)
+    expect(s).toMatchObject({ sessions: 21, basis: { word: 'test', count: 10 }, bestWpm: 49, currentWpm: 49, avgWpm: 44.5 })
+    expect(s.trend.wpm).toBe(5)
+    expect(summarizeHistory([...tests.slice(0, 2), ...drills], now).basis).toEqual({ word: 'run', count: 12 }) // hardly any tests yet
+  })
+
+  it('only speaks of a change that luck does not explain', () => {
+    const wild = [40, 62, 45, 58, 41, 60, 47, 63].map((wpm, i) => mkS(i, { wpm }))
+    expect(summarizeHistory(wild, now).trend.wpm).toBe(0) // the halves differ by 1.5
+    expect(narrative(summarizeHistory(wild, now), { recs: [] }, normalizeProfile({})).good.some((g) => /faster/.test(g.text))).toBe(false)
+  })
+
+  it('says where someone stands in plain sentences', () => {
+    const at = (rows) => headline(summarizeHistory(rows, now))
+    expect(at([mkS(0)])).toEqual({ lead: 'Your first run: 40 words per minute at 96.0% accuracy.', more: 'Every run you finish is added here.' })
+    const h = at(Array.from({ length: 12 }, (_, i) => mkS(i, { mode: 'words-25', wpm: 40 + i })))
+    expect(h.lead).toBe('You type 47 words per minute at 96.0% accuracy.')
+    expect(h.more).toBe('Average of your last 10 tests. Your best so far is 51.')
   })
 })
 

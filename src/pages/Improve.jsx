@@ -5,15 +5,9 @@ import { onOtherTab } from '../data/otherTabs.js'
 import { readGoals, saveGoals } from '../data/repo.js'
 import { useTraining } from '../data/trainingContext.js'
 import { GOAL_TYPES, evaluateGoal, suggestGoals } from '../training/goals.js'
-import { specToParams } from '../training/practiceSpec.js'
+import { adviceLink } from '../training/practiceSpec.js'
 
-function actionLink(a) {
-  if (!a) return null
-  if (a.type === 'lesson') return { to: `/learn/${a.lessonId}`, label: 'Open lesson' }
-  if (a.type === 'practice') return { to: `/practice?${specToParams(a.spec)}`, label: a.label ?? 'Start drill' }
-  if (a.type === 'route') return { to: a.to, label: 'Open' }
-  return null
-}
+const TREND = { improving: 'getting better', worsening: 'getting worse', steady: 'no clear change' }
 
 function Goals() {
   const { sessions, progress } = useTraining()
@@ -25,7 +19,7 @@ function Goals() {
   return (
     <section aria-labelledby="goals-h" className="mt-10">
       <h2 id="goals-h" className="text-lg font-semibold text-white">Goals</h2>
-      <p className="mb-4 mt-1 text-sm text-zinc-400">Each goal is checked against your recorded sessions – progress is never estimated.</p>
+      <p className="mb-4 mt-1 text-sm text-zinc-400">A target to work towards, checked against the runs you really typed.</p>
       {goals.length === 0 ? <EmptyState title="No goals yet">Pick one below to give your practice a measurable target.</EmptyState> : (
         <ul className="space-y-3">
           {goals.map((g, i) => {
@@ -42,7 +36,7 @@ function Goals() {
                     </div>
                   </div>
                   <div className="mt-3"><ProgressBar value={ev.pct} label="Goal progress" tone={ev.done ? 'brand' : 'info'} /></div>
-                  <p className="mt-2 text-xs text-zinc-500">{ev.current == null ? 'No qualifying sessions yet.' : `Currently ${Math.round(ev.current * 10) / 10} ${def.unit} of ${g.target}.`}</p>
+                  <p className="mt-2 text-xs text-zinc-500">{ev.current == null ? 'No run counts towards this yet.' : `Currently ${Math.round(ev.current * 10) / 10} ${def.unit} of ${g.target}.`}</p>
                 </Card>
               </li>
             )
@@ -68,7 +62,7 @@ export default function Improve() {
       <h2 className="mb-3 text-lg font-semibold text-white">Recommended for you</h2>
       <ol className="space-y-3">
         {rec.recs.map((r, i) => {
-          const link = actionLink(r.action)
+          const link = adviceLink(r.action)
           return (
             <li key={r.id}>
               <Card>
@@ -80,8 +74,8 @@ export default function Improve() {
                     {r.evidence?.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-zinc-500">{r.evidence.map((e) => <li key={e}>{e}</li>)}</ul>}
                     {r.trend && (
                       <p className="mt-2 text-sm">
-                        <Badge tone={r.trend.status === 'improving' ? 'good' : r.trend.status === 'worsening' ? 'warn' : 'neutral'}>{r.trend.status}</Badge>
-                        <span className="ml-2 text-zinc-500">error rate {Math.round(r.trend.older * 100)}% → {Math.round(r.trend.recent * 100)}% (older vs recent runs)</span>
+                        <Badge tone={r.trend.status === 'improving' ? 'good' : r.trend.status === 'worsening' ? 'warn' : 'neutral'}>{TREND[r.trend.status]}</Badge>
+                        <span className="ml-2 text-zinc-500">missed {Math.round(r.trend.older * 100)}% in your older runs, {Math.round(r.trend.recent * 100)}% in the newer ones</span>
                       </p>
                     )}
                   </div>

@@ -12,13 +12,11 @@ import { useToday } from '../lib/useToday.js'
 import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { buildDailyPlan } from '../training/dailyPlan.js'
 import { dailyChallenge, dailyStatus, dailyStreak } from '../training/daily.js'
-import { specToParams } from '../training/practiceSpec.js'
+import { adviceLink } from '../training/practiceSpec.js'
 import { testMode } from '../training/records.js'
 
 const DEFAULTS = { mode: 'time', time: 30, words: 25, source: 'words', punctuation: false, numbers: false, keyboard: false, customText: '' }
 const ENGLISH_TEXT = { lang: 'en', accents: true, pool: undefined } // quotes, code and your own text
-
-const actionTo = (a) => (a.type === 'lesson' ? `/learn/${a.lessonId}` : a.type === 'practice' ? `/practice?${specToParams(a.spec)}` : a.to)
 
 /** Phones have no keyboard to look down at: say what works here and offer to send the page to a computer. */
 function PhoneNote() {
@@ -69,7 +67,7 @@ function Below() {
       <ol className="grid gap-x-8 gap-y-1 sm:grid-cols-3">
         {plan.steps.map((s, i) => (
           <li key={s.id}>
-            <Link to={actionTo(s.action)} className="group flex items-baseline gap-2 py-1 text-sm">
+            <Link to={adviceLink(s.action).to} className="group flex items-baseline gap-2 py-1 text-sm">
               <span className={cx('font-mono text-xs', s.done ? 'text-emerald-400' : 'text-zinc-500')}>{s.done ? '✓' : i + 1}</span>
               <span className={cx('truncate', s.done ? 'text-zinc-500 line-through' : 'text-zinc-300 group-hover:text-white')}>{s.title}</span>
             </Link>

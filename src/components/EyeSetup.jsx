@@ -12,10 +12,10 @@ import { playCue, unlockAudio } from '../lib/sound.js'
 // Dots sit near the real edges of the screen (the overlay is the viewport), so the
 // screen baseline covers everywhere the user's eyes go while reading.
 const SCREEN_DOTS = [[50, 50], [7, 10], [93, 10], [7, 90], [93, 90], [50, 50]]
-const DOT_MS = 2000
-const DOT_SETTLE_MS = 600
-const DOWN_MS = 3600
-const DOWN_SETTLE_MS = 700
+// `frames`: how many usable pictures a capture needs. A fast computer has them long before the time is up.
+const DOT = { ms: 2000, settleMs: 600, frames: 10 }
+const LOOK = { ms: 3600, settleMs: 700, frames: 28, lookingDown: true }
+const MAX_STRETCH = 2.5
 const COUNTDOWN_MS = 2400
 
 /** 0..1 progress over `durationMs` while `active`; calls onDone once at the end. Restarts when runKey changes. */
@@ -38,6 +38,47 @@ function useTimeline(active, durationMs, onDone, runKey = 0) {
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
   }, [active, durationMs, runKey])
+  return active ? pct : 0
+}
+
+/**
+ * One capture for the calibration: lets the eyes settle, then collects pictures until the time is up.
+ * With few pictures per second (a slow computer), or many blinks among them, it goes on until it has enough.
+ * @returns {number} 0..1 progress of the collecting
+ */
+function useCapture(active, { ms, settleMs, frames, lookingDown }, onDone, runKey = 0) {
+  const [pct, setPct] = useState(0)
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
+  useEffect(() => {
+    if (!active) return undefined
+    const t0 = performance.now()
+    let raf
+    let capturing = false
+    const loop = () => {
+      const t = performance.now() - t0
+      if (!capturing && t >= settleMs) {
+        capturing = true
+        eye.beginCapture(lookingDown)
+      }
+      const got = capturing ? eye.captureCount() / frames : 0
+      if (t >= ms && (got >= 1 || t >= ms * MAX_STRETCH)) {
+        capturing = false
+        setPct(0)
+        done.current(eye.endCapture())
+        return
+      }
+      setPct(Math.max(0, Math.min(1, got, (t - settleMs) / (ms - settleMs))))
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(raf)
+      if (capturing) eye.endCapture()
+    }
+  }, [active, ms, settleMs, frames, lookingDown, runKey])
   return active ? pct : 0
 }
 
@@ -161,31 +202,21 @@ function ScreenPhase({ onDone, onCancel }) {
   const [i, setI] = useState(0)
   const segs = useRef([])
   const bright = useRef([])
-  const started = useRef(false)
-  const pct = useTimeline(true, DOT_MS, () => {
-    const { samples, brightness } = eye.endCapture()
-    started.current = false
+  const pct = useCapture(true, DOT, ({ samples, brightness }) => {
     segs.current.push(samples)
     if (brightness != null) bright.current.push(brightness)
     if (i + 1 >= SCREEN_DOTS.length) onDone({ segments: segs.current, brightness: bright.current })
     else setI(i + 1)
   }, i)
-  useEffect(() => {
-    if (pct * DOT_MS >= DOT_SETTLE_MS && !started.current) {
-      started.current = true
-      eye.beginCapture()
-    }
-  }, [pct])
-  useEffect(() => () => { eye.endCapture() }, [])
   const [x, y] = SCREEN_DOTS[i]
-  const settling = pct * DOT_MS < DOT_SETTLE_MS
+  const settling = pct === 0
   return (
     <Overlay step="screen" title="Follow the dot with your eyes" hint="Keep your head natural, as if you were reading." onCancel={onCancel}>
       <div key={i} className="absolute" style={{ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%,-50%)' }}>
         <div className="relative flex h-16 w-16 items-center justify-center">
           <svg className="absolute inset-0 -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="28" fill="none" stroke="var(--n-800)" strokeWidth="3" />
-            <circle cx="32" cy="32" r="28" fill="none" stroke="var(--accent)" strokeWidth="3" strokeDasharray={176} strokeDashoffset={176 * (1 - (settling ? 0 : pct))} />
+            <circle cx="32" cy="32" r="28" fill="none" stroke="var(--accent)" strokeWidth="3" strokeDasharray={176} strokeDashoffset={176 * (1 - pct)} />
           </svg>
           <span className={cx('rounded-full bg-emerald-400 transition-all duration-300', settling ? 'h-6 w-6' : 'h-3.5 w-3.5')} />
         </div>
@@ -209,15 +240,12 @@ function DownPhase({ onDone, onCancel }) {
   const [round, setRound] = useState(0)
   const [phase, setPhase] = useState('ready') // ready | countdown | capture | between
   const acc = useRef({ segments: [], brightness: [] })
-  const started = useRef(false)
   const countPct = useTimeline(phase === 'countdown', COUNTDOWN_MS, () => {
     playCue('down')
     setPhase('capture')
   }, round)
   const count = Math.max(1, 3 - Math.floor(countPct * 3))
-  const pct = useTimeline(phase === 'capture', DOWN_MS, () => {
-    const r = eye.endCapture()
-    started.current = false
+  const pct = useCapture(phase === 'capture', LOOK, (r) => {
     acc.current.segments.push(r.samples)
     if (r.brightness != null) acc.current.brightness.push(r.brightness)
     playCue('up')
@@ -228,13 +256,6 @@ function DownPhase({ onDone, onCancel }) {
     }
   }, round)
   useTimeline(phase === 'between', 2600, () => setPhase('countdown'), round)
-  useEffect(() => {
-    if (phase === 'capture' && pct * DOWN_MS >= DOWN_SETTLE_MS && !started.current) {
-      started.current = true
-      eye.beginCapture()
-    }
-  }, [phase, pct])
-  useEffect(() => () => { eye.endCapture() }, [])
   const prompts = [
     'Look down at your keyboard the way you usually do when you peek.',
     'Once more, the other way you peek: if you tilted your head before, keep it still and drop only your eyes (or the reverse).',

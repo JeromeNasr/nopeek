@@ -1,3 +1,4 @@
+import { niceRange, runningAverage } from '../src/lib/chartScale.js'
 import { describe, expect, it } from 'vitest'
 import { compactOldSessions } from '../src/data/repo.js'
 import { generatePracticeWords } from '../src/training/generator.js'
@@ -82,10 +83,24 @@ describe('drilling exact words', () => {
   })
 })
 
-describe('chart axis', () => {
-  it('rounds up to a tidy maximum without wasting half the chart', async () => {
-    const { niceMax } = await import('../src/lib/chartScale.js')
-    expect([85, 100, 101, 145, 246, 0].map(niceMax)).toEqual([100, 100, 120, 160, 300, 1])
+describe('chart numbers', () => {
+  it('fit a tidy axis around the values', () => {
+    expect(niceRange([41, 67])).toEqual([40, 70])
+    expect(niceRange([52, 53])).toEqual([50, 60])
+    expect(niceRange([3, 9])).toEqual([0, 10])
+    expect(niceRange([91, 99.4], { max: 100 })).toEqual([90, 100])
+    expect(niceRange([84, 99], { max: 100 })).toEqual([80, 100])
+    expect(niceRange([12, 100], { max: 100 })).toEqual([0, 100])
+    expect(niceRange([], { max: 100 })).toEqual([0, 10])
+    for (let i = 0; i < 300; i++) {
+      const lo = (i * 7) % 160, hi = lo + ((i * 13) % 90)
+      const [a, b] = niceRange([lo, hi])
+      expect(a <= lo && b >= hi && Number.isInteger((a + b) / 2), `${lo}–${hi} → ${a}–${b}`).toBe(true)
+    }
+  })
+  it('average each run with the ones before it', () => {
+    expect(runningAverage([10, 20, 30, 40], 2)).toEqual([10, 15, 25, 35])
+    expect(runningAverage([10, null, 20])).toEqual([10, null, 15])
   })
 })
 

@@ -75,7 +75,7 @@ export default function Login() {
       <div className="mx-auto max-w-sm px-6 py-16">
         <h1 className="text-4xl font-medium tracking-tight text-white">Your account</h1>
         <p className="mt-2 text-zinc-300">{user.email}</p>
-        <p className="mt-3 text-sm text-zinc-500">Sessions and your keyboard setup sync to this account. Eye-tracking calibration and the camera stay on this device.</p>
+        <p className="mt-3 text-sm text-zinc-500">Your runs and keyboard setup sync to this account. Eye-tracking calibration and the camera stay on this device.</p>
         <div className="mt-8 flex gap-3">
           <Button onClick={() => navigate('/analyze')}>View progress</Button>
           <Button variant="ghost" onClick={async () => { const supabase = await getSupabase(); await supabase?.auth.signOut(); navigate('/') }}>Sign out</Button>
@@ -89,7 +89,7 @@ export default function Login() {
     <div className="mx-auto max-w-sm px-6 py-16">
       <h1 className="text-4xl font-medium tracking-tight text-white">{isSignIn ? 'Sign in' : 'Create an account'}</h1>
       <p className="mt-2 text-sm text-zinc-400">
-        {isSignIn ? 'Sync your progress across devices. You can also use TouchType without an account – everything is saved on this device.' : 'Keep your sessions and keyboard setup across devices.'}
+        {isSignIn ? 'Sync your progress across devices. You can also use TouchType without an account – everything is saved on this device.' : 'Keep your runs and keyboard setup across devices.'}
       </p>
 
       <div className="mt-8"><Seg label="Account action" value={mode} onChange={switchMode} options={[{ id: 'signin', label: 'Sign in' }, { id: 'signup', label: 'Sign up' }]} /></div>

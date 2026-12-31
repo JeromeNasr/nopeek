@@ -26,6 +26,8 @@ export const FINGERS = {
   rr: { id: 'rr', hand: 'right', label: 'Right ring', short: 'R4' },
   rp: { id: 'rp', hand: 'right', label: 'Right pinky', short: 'R5' },
 }
+/** For use inside a sentence: "left ring finger", "right pinky". */
+export const fingerName = (f) => `${FINGERS[f].label.toLowerCase()}${/p$/.test(f) || /t$/.test(f) ? '' : ' finger'}`
 export const FINGER_ORDER = ['lp', 'lr', 'lm', 'li', 'lt', 'rt', 'ri', 'rm', 'rr', 'rp']
 
 const fingerKeys = {

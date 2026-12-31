@@ -21,14 +21,18 @@ export const LANDMARK_COUNT = 478
 const RAD = 180 / Math.PI
 
 /**
- * Euler angles (degrees) from a column-major 4x4 transform. R = Rz(roll)·Ry(yaw)·Rx(pitch).
- * Sign conventions follow the camera frame; the calibration learns which direction
- * is "down" for a given user, so only consistency matters, not absolute sign.
+ * Head pose in degrees from a column-major 4x4 transform.
+ *   pitch  how far the nose points down (+) or up (−)
+ *   yaw    how far it points to the side
+ *   roll   how far the head is tilted in the picture
+ * Pitch and yaw describe where the nose points, not a chain of rotations: with a camera that is
+ * not straight ahead, chained (Euler) angles turn a head tilted to the side into a head bent down.
+ * The calibration learns which direction is "down", so only consistency matters, not the sign.
  */
-export function eulerFromMatrix(m) {
+export function headPose(m) {
   const r = (row, col) => m[col * 4 + row]
-  const pitch = Math.atan2(r(2, 1), r(2, 2))
-  const yaw = Math.atan2(-r(2, 0), Math.hypot(r(2, 1), r(2, 2)))
+  const pitch = -Math.asin(Math.max(-1, Math.min(1, r(1, 2))))
+  const yaw = Math.atan2(r(0, 2), r(2, 2))
   const roll = Math.atan2(r(1, 0), r(0, 0))
   return { pitch: pitch * RAD, yaw: yaw * RAD, roll: roll * RAD }
 }
@@ -70,12 +74,6 @@ function eyeFeatures(lm, W, H, left, right, upperSet, lowerSet, iris) {
   return { gazeH, gazeV, lidPos, openness, lidTop, width }
 }
 
-/**
- * @param {Array<{x:number,y:number,z?:number}>} lm  478 normalised landmarks
- * @param {ArrayLike<number>|null} matrix            4x4 column-major face transform
- * @param {number} W video width (px)
- * @param {number} H video height (px)
- */
 /** Pick the eye-related blendshape scores we use (MediaPipe ARKit-style names). */
 export function readBlendshapes(categories) {
   if (!categories?.length) return null
@@ -89,6 +87,12 @@ export function readBlendshapes(categories) {
   }
 }
 
+/**
+ * @param {Array<{x:number,y:number,z?:number}>} lm  478 normalised landmarks
+ * @param {ArrayLike<number>|null} matrix            4x4 column-major face transform
+ * @param {number} W video width (px)
+ * @param {number} H video height (px)
+ */
 export function extractFeatures(lm, matrix, W, H, blendshapes = null) {
   if (!lm || lm.length < LANDMARK_COUNT) return null
   const r = eyeFeatures(lm, W, H, LM.rOuter, LM.rInner, LM.rUpperSet, LM.rLowerSet, LM.rIris)
@@ -96,9 +100,10 @@ export function extractFeatures(lm, matrix, W, H, blendshapes = null) {
   if (!r || !l) return null
   const avg = (a, b) => (a == null || b == null ? (a ?? b) : (a + b) / 2)
 
-  const pose = matrix ? eulerFromMatrix(matrix) : null
+  const pose = matrix ? headPose(matrix) : null
   const xs = [lm[LM.faceLeft].x, lm[LM.faceRight].x]
-  const faceWidth = Math.abs(xs[1] - xs[0]) // fraction of frame width
+  // fraction of the frame width, measured along the face so that a tilted head does not look far away
+  const faceWidth = Math.hypot(xs[1] - xs[0], ((lm[LM.faceRight].y - lm[LM.faceLeft].y) * H) / W)
   const nose = lm[LM.noseTip]
   const top = lm[LM.forehead].y
   const bottom = lm[LM.chin].y

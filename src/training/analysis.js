@@ -10,6 +10,9 @@ import { median, mean, percentile, stdDev, consistencyOf, roundTo } from '../eng
 import { charToKey, profileFingerOfCode, DEFAULT_KEYBOARD_PROFILE } from './keyboard.js'
 
 const MAX_DT = 2000 // longer gaps are pauses/thinking, not typing speed
+const GAP_CAP = 3 // a gap counts as at most three usual gaps, or one hesitation would make a rare key look slow
+/** Version of the timing in a saved analysis. Older ones had no cap, so their key and pair times are not used. */
+const TIMING = 2
 const MAX_BIGRAMS = 80
 
 const bump = (obj, key, init) => (obj[key] ??= init())
@@ -60,6 +63,8 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
   const chars = {} // char class counters
   const slips = {} // kind of mistake -> count
   const kinds = classifySlips(log)
+  const cleanGap = (e) => e.type === 'c' && e.ok && e.prevOk && e.dt != null && e.dt <= MAX_DT
+  const longest = GAP_CAP * (median(log.filter(cleanGap).map((e) => e.dt)) ?? 0)
   const intervals = []
   let pauses = 0
   let extra = 0
@@ -109,9 +114,12 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
     if (e.ok && e.prevOk && e.dt != null) {
       if (e.dt > MAX_DT) pauses++
       else {
-        k.ms += e.dt
-        k.k++
         intervals.push(e.dt)
+        // the first letter of a word is slower for everyone: the word has to be read first
+        if (e.pexp != null) {
+          k.ms += Math.min(e.dt, longest)
+          k.k++
+        }
       }
     }
     if (e.pexp != null) {
@@ -120,7 +128,7 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
       b.n++
       if (!e.ok) b.err++
       else if (e.prevOk && e.dt != null && e.dt <= MAX_DT) {
-        b.ms += e.dt
+        b.ms += Math.min(e.dt, longest)
         b.k++
       }
     }
@@ -134,6 +142,7 @@ export function analyzeKeystrokes(log, profile = DEFAULT_KEYBOARD_PROFILE) {
 
   return {
     v: 1,
+    timing: TIMING,
     keys,
     confusions,
     bigrams: Object.fromEntries(bigramEntries),
@@ -227,9 +236,10 @@ export function peekTriggers(agg, minLooks = 3) {
 
 // ---- aggregation -----------------------------------------------------------
 
-function mergeStat(into, from) {
+function mergeStat(into, from, timed = true) {
   into.n += from.n
   into.err += from.err
+  if (!timed) return
   into.ms += from.ms
   into.k += from.k
 }
@@ -240,9 +250,10 @@ export function aggregateAnalyses(list) {
   for (const a of list) {
     if (!a || a.v !== 1) continue
     agg.sessions++
-    for (const [c, s] of Object.entries(a.keys ?? {})) mergeStat(bump(agg.keys, c, () => ({ n: 0, err: 0, ms: 0, k: 0 })), s)
+    const timed = a.timing === TIMING
+    for (const [c, s] of Object.entries(a.keys ?? {})) mergeStat(bump(agg.keys, c, () => ({ n: 0, err: 0, ms: 0, k: 0 })), s, timed)
     for (const [c, n] of Object.entries(a.confusions ?? {})) agg.confusions[c] = (agg.confusions[c] ?? 0) + n
-    for (const [g, s] of Object.entries(a.bigrams ?? {})) mergeStat(bump(agg.bigrams, g, () => ({ n: 0, err: 0, ms: 0, k: 0 })), s)
+    for (const [g, s] of Object.entries(a.bigrams ?? {})) mergeStat(bump(agg.bigrams, g, () => ({ n: 0, err: 0, ms: 0, k: 0 })), s, timed)
     for (const [c, s] of Object.entries(a.chars ?? {})) {
       const t = bump(agg.chars, c, () => ({ n: 0, err: 0 }))
       t.n += s.n
@@ -328,6 +339,13 @@ function clearlyWorse(part, totalN, totalErr, limit = 0.02, expected = 0) {
   return chanceOf(part.err, part.n, Math.min(0.9, Math.max(0.015, others * 1.2, expected))) < limit
 }
 
+/**
+ * How much slower a key or pair is at the very least: the measured ratio minus what chance alone can do. Single gaps vary by
+ * about 45% around their average. The limits were chosen with simulated typists whose slow keys and pairs are known
+ * (docs/REPORT.md, section 31).
+ */
+const surelySlower = (ratio, k, sure = 1.64) => ratio * (1 - (0.45 * sure) / Math.sqrt(k)) > 1.2
+
 const KEY_MIN = 10
 const BIGRAM_MIN = 6
 /** Three of 60 wrong says more than two of 8, so rank by the cautious estimate. */
@@ -357,6 +375,32 @@ export function detectWeaknesses(agg, profile = DEFAULT_KEYBOARD_PROFILE) {
   out.baselineErrorRate = baseErr
   out.baselineKeyMs = baseMs
 
+  // pairs come first: a key that is only slow inside one pair is not a slow key
+  const inSlowPairs = {} // second key -> time and presses inside slow pairs
+  const bigramMs = Object.values(agg.bigrams).filter((b) => b.k >= 3).map((b) => b.ms / b.k)
+  const bgBase = bigramMs.length ? median(bigramMs) : null
+  for (const [g, b] of Object.entries(agg.bigrams)) {
+    if (b.n < BIGRAM_MIN) continue
+    const slow = bgBase && b.k >= BIGRAM_MIN ? b.ms / b.k / bgBase : null
+    const errRate = b.err / b.n
+    const kA = charToKey(layout, g[0])
+    const kB = charToKey(layout, g[1])
+    const fa = kA && profileFingerOfCode(profile, kA.code)
+    const fb = kB && profileFingerOfCode(profile, kB.code)
+    const sameFinger = !!fa && fa === fb && g[0] !== g[1]
+    // a pair with a weak key in it is no news: it has to be worse than its second key alone
+    const key = kB && agg.keys[kB.code]
+    const wrong = b.err >= 3 && clearlyWorse(b, totalN, totalErr, 0.02, key?.n >= KEY_MIN ? key.err / key.n : 0)
+    // the same key inside other pairs, if it was pressed often enough there
+    const elsewhere = key && key.k - b.k >= 8 ? b.ms / b.k / ((key.ms - b.ms) / (key.k - b.k)) : slow
+    const isSlow = slow > 1.4 && surelySlower(Math.min(slow, elsewhere), b.k, 2.2) // stricter: there are far more pairs than keys
+    if (isSlow) mergeStat(bump(inSlowPairs, kB?.code, () => ({ n: 0, err: 0, ms: 0, k: 0 })), b)
+    if (isSlow || wrong) {
+      out.bigrams.push({ gram: g, n: b.n, err: b.err, errRate, meanMs: b.k ? b.ms / b.k : null, slowRatio: slow, sameFinger })
+    }
+  }
+  out.bigrams.sort((a, b) => pairScore(b) - pairScore(a))
+
   for (const [code, s] of Object.entries(agg.keys)) {
     if (s.n < KEY_MIN) continue
     const rate = s.err / s.n
@@ -364,9 +408,11 @@ export function detectWeaknesses(agg, profile = DEFAULT_KEYBOARD_PROFILE) {
     if (s.err >= 3 && clearlyWorse(s, totalN, totalErr)) {
       out.keys.push({ code, n: s.n, err: s.err, rate, lower, finger: profileFingerOfCode(profile, code), score: lower - baseErr })
     }
-    if (baseMs && s.k >= 8) {
-      const ms = s.ms / s.k
-      if (ms > baseMs * 1.45 && ms - baseMs > 60) out.slowKeys.push({ code, meanMs: ms, ratio: ms / baseMs, n: s.k, finger: profileFingerOfCode(profile, code) })
+    const k = s.k - (inSlowPairs[code]?.k ?? 0)
+    if (baseMs && k >= 8) {
+      const meanMs = (s.ms - (inSlowPairs[code]?.ms ?? 0)) / k
+      const ratio = meanMs / baseMs
+      if (ratio > 1.3 && surelySlower(ratio, k)) out.slowKeys.push({ code, meanMs, ratio, n: k, finger: profileFingerOfCode(profile, code) })
     }
   }
   out.keys.sort((a, b) => b.score - a.score)
@@ -395,38 +441,22 @@ export function detectWeaknesses(agg, profile = DEFAULT_KEYBOARD_PROFILE) {
     mergeStat(bump(fingerAgg, f, () => ({ n: 0, err: 0, ms: 0, k: 0 })), s)
   }
   out.fingerStats = fingerAgg
-  for (const [f, s] of Object.entries(fingerAgg)) {
-    if (s.n < 40) continue
-    const rate = s.err / s.n
-    if (rate >= 0.04 && clearlyWorse(s, totalN, totalErr, 0.01)) out.fingers.push({ finger: f, n: s.n, err: s.err, rate })
+  for (const [f, all] of Object.entries(fingerAgg)) {
+    // the keys named above are no news: is this finger still worse without them?
+    const s = { ...all }
+    for (const k of out.keys) {
+      if (k.finger !== f) continue
+      s.n -= k.n
+      s.err -= k.err
+    }
+    if (s.n >= 40 && s.err / s.n >= 0.04 && clearlyWorse(s, totalN, totalErr, 0.01)) out.fingers.push({ finger: f, n: all.n, err: all.err, rate: all.err / all.n })
   }
   out.fingers.sort((a, b) => b.rate - a.rate)
 
-  // bigrams
-  const bigramMs = Object.values(agg.bigrams).filter((b) => b.k >= 3).map((b) => b.ms / b.k)
-  const bgBase = bigramMs.length ? median(bigramMs) : null
-  for (const [g, b] of Object.entries(agg.bigrams)) {
-    if (b.n < BIGRAM_MIN) continue
-    const slow = bgBase && b.k >= 4 ? b.ms / b.k / bgBase : null
-    const errRate = b.err / b.n
-    const kA = charToKey(layout, g[0])
-    const kB = charToKey(layout, g[1])
-    const fa = kA && profileFingerOfCode(profile, kA.code)
-    const fb = kB && profileFingerOfCode(profile, kB.code)
-    const sameFinger = !!fa && fa === fb && g[0] !== g[1]
-    // a pair with a weak key in it is no news: it has to be worse than its second key alone
-    const key = kB && agg.keys[kB.code]
-    const wrong = b.err >= 3 && clearlyWorse(b, totalN, totalErr, 0.02, key?.n >= KEY_MIN ? key.err / key.n : 0)
-    if ((slow && slow >= 1.5) || wrong) {
-      out.bigrams.push({ gram: g, n: b.n, err: b.err, errRate, meanMs: b.k ? b.ms / b.k : null, slowRatio: slow, sameFinger })
-    }
-  }
-  out.bigrams.sort((a, b) => pairScore(b) - pairScore(a))
-
   for (const [cls, s] of Object.entries(agg.chars)) {
-    if (s.n >= 25 && s.err / s.n > Math.max(0.06, baseErr * 1.6)) out.classes.push({ cls, n: s.n, rate: s.err / s.n })
+    if (s.n >= 25 && s.err / s.n > Math.max(0.06, baseErr * 1.6) && clearlyWorse(s, totalN, totalErr)) out.classes.push({ cls, n: s.n, rate: s.err / s.n })
   }
-  if (agg.shift.n >= 20 && agg.shift.err / agg.shift.n > Math.max(0.08, baseErr * 1.6)) {
+  if (agg.shift.n >= 20 && agg.shift.err / agg.shift.n > Math.max(0.08, baseErr * 1.6) && clearlyWorse(agg.shift, totalN, totalErr)) {
     out.shift = { n: agg.shift.n, rate: agg.shift.err / agg.shift.n }
   }
   return out
@@ -459,6 +489,9 @@ export function weaknessTrend(analyses, codes) {
   const recent = errorRateForKeys(analyses.slice(mid), codes, 12)
   if (!older || !recent) return null
   const delta = recent.rate - older.rate
-  const status = delta <= -0.02 ? 'improving' : delta >= 0.02 ? 'worsening' : 'steady'
+  // small samples swing a lot: only call it a change when chance would do this about one time in ten (both directions together)
+  const all = (older.rate * older.n + recent.rate * recent.n) / (older.n + recent.n)
+  const z = delta / Math.sqrt(Math.max(1e-9, all * (1 - all) * (1 / older.n + 1 / recent.n)))
+  const status = z < -1.64 ? 'improving' : z > 1.64 ? 'worsening' : 'steady'
   return { older: older.rate, recent: recent.rate, delta, status }
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LM, LANDMARK_COUNT, eulerFromMatrix, extractFeatures, meanLuma } from '../src/eye/landmarks.js'
+import { LM, LANDMARK_COUNT, headPose, extractFeatures, meanLuma } from '../src/eye/landmarks.js'
 import { buildProfile, decisionPoint, frameLLR, preflight, profileUsable, robustStats, solve } from '../src/eye/calibration.js'
 import { GazeTracker, OneEuro, STATE, frameConfidence, paramsFor, scoreFrame } from '../src/eye/classifier.js'
 import { SessionTally, TRACKING_STATUS } from '../src/eye/tally.js'
-import { calibrationSamples, makeUser, run, scaledUser } from './helpers/gazeSim.js'
+import { calibrationSamples, makeUser, run, scaledUser, steadyUser } from './helpers/gazeSim.js'
 
 // ---------- geometry -------------------------------------------------------
 
@@ -48,13 +48,22 @@ function syntheticFace({ gazeV = 0, gazeH = 0, openness = 0.3, roll = 0, lidDrop
 }
 
 describe('landmark geometry', () => {
-  it('recovers head pitch, yaw and roll from a transform matrix', () => {
-    for (const [p, y, r] of [[0, 0, 0], [15, 0, 0], [-20, 10, 5], [5, -30, 8], [30, 20, -10]]) {
-      const m = mul(rotZ(deg(r)), mul(rotY(deg(y)), rotX(deg(p))))
-      const e = eulerFromMatrix(m)
+  it('reads from a transform matrix where the nose points: down, to the side, and how far the head is tilted', () => {
+    for (const [p, y] of [[0, 0], [15, 0], [-20, 10], [5, -30], [30, 20]]) {
+      const e = headPose(mul(rotY(deg(y)), rotX(deg(p))))
       expect(e.pitch).toBeCloseTo(p, 5)
       expect(e.yaw).toBeCloseTo(y, 5)
-      expect(e.roll).toBeCloseTo(r, 5)
+    }
+    expect(headPose(rotZ(deg(25))).roll).toBeCloseTo(25, 5)
+  })
+
+  it('a head tilted to the side is not a head bent down, even with the camera off to one side', () => {
+    // the camera stands 25° to the side; the head tilts 40° toward the shoulder without nodding
+    for (const roll of [-40, 40]) {
+      const e = headPose(mul(rotY(deg(25)), rotZ(deg(roll))))
+      expect(Math.abs(e.pitch)).toBeLessThan(1)
+      expect(e.yaw).toBeCloseTo(25, 5)
+      expect(Math.sign(e.roll)).toBe(Math.sign(roll))
     }
   })
 
@@ -113,7 +122,7 @@ describe('calibration', () => {
   })
 
   it('works regardless of which direction "down" is in camera coordinates', () => {
-    const u = makeUser({ downDelta: { pitch: -14, gazeV: -0.055, gazeLid: -0.12, lidTop: -0.055, lookDown: -0.4, blink: -0.05 }, downOpen: 1.3 })
+    const u = makeUser({ downDelta: { pitch: -16, gazeV: -0.065, gazeLid: 0.12, lidTop: -0.15, low: 0.01, lookDown: -0.12, blink: -0.02 } })
     const p = buildProfile(calibrationSamples(u))
     expect(profileUsable(p)).toBe(true)
     const t = (kind) => {
@@ -297,9 +306,10 @@ describe('screen vs keyboard classification (simulated)', () => {
 
   it('eyes held closed for seconds while typing are never counted as screen time', () => {
     const r = pipeline(user, [{ kind: 'screen', ms: 3000 }, { kind: 'blink', ms: 4000 }, { kind: 'screen', ms: 3000 }])
-    const closedFrames = r.states.filter((s) => s.kind === 'blink' && s.state === STATE.SCREEN && s.pK < 0.5)
-    // a short hold right after the eyes close is fine; the rest must not be "screen"
-    expect(closedFrames.length).toBeLessThan(20)
+    expect(r.summary.screenMs).toBeLessThan(6300)
+    expect(r.summary.uncertainMs).toBeGreaterThan(3700)
+    expect(r.summary.lostCauses.shut).toBeGreaterThan(3700)
+    expect(r.summary.keyboardMs).toBe(0)
   })
 
   it('tracking loss is unavailable time and is not counted as discipline; it recovers', () => {
@@ -335,10 +345,22 @@ describe('screen vs keyboard classification (simulated)', () => {
 
   it('scoreFrame flags head-down-with-eyes-up as uncertain with a reason', () => {
     const profile = buildProfile(calibrationSamples(user))
-    const f = { pitch: 14, gazeV: -0.03, gazeLid: 0.4, lidTop: -0.16, lookDown: -0.1, blink: 0.08, yaw: 0, gazeH: 0, roll: 0, openness: 0.32, faceWidth: 0.36, marginFrac: 0.2, eyeDisagreement: 0 }
+    const f = { ...user.screen, pitch: 40, roll: 0, openness: 0.365, marginFrac: 0.2, eyeDisagreement: 0 } // bent far down, the eyes as on the screen
     const s = scoreFrame(profile, f)
     expect(s.label).toBe('uncertain')
     expect(s.reason).toBe('head-down-eyes-up')
+  })
+
+  it('without a usable signal from the eyes the head decides, and what counts as normal still follows the posture', () => {
+    const headOnly = makeUser({ downDelta: { gazeV: 0, gazeLid: 0, lidTop: 0, low: 0, lookDown: 0, blink: 0 } })
+    const profile = buildProfile(calibrationSamples(headOnly))
+    expect(profile.axes.map((a) => a.feature)).toEqual(['pitch'])
+    const evidence = (share, tOffset) => scoreFrame(profile, { ...headOnly.screen, openness: 0.365, pitch: headOnly.downDelta.pitch * share, marginFrac: 0.2, eyeDisagreement: 0 }, { tOffset }).llr
+    // sitting lower than before, the same head angle says less about a look
+    expect(evidence(0.85, 0.25)).toBeGreaterThan(0)
+    expect(evidence(0.85, 0.25)).toBeLessThan(evidence(0.85, 0))
+    // back from a higher position, the calibrated posture is not a look half way down
+    expect(evidence(0.05, -0.4)).toBeLessThan(0)
   })
 
   it('sensitivity setting trades latency for stability', () => {
@@ -369,8 +391,7 @@ describe('screen vs keyboard classification (simulated)', () => {
 
 /** A posture change that moves every signal `k` of the way from the screen look toward the keyboard look. */
 function postureShift(k) {
-  const d = makeUser().downDelta
-  return { pitch: d.pitch * k, gazeV: d.gazeV * k, gazeLid: d.gazeLid * k, lidTop: d.lidTop * k, lookDown: d.lookDown * k, blink: d.blink * k, openness: -0.3 * 0.28 * k }
+  return Object.fromEntries(Object.entries(makeUser().downDelta).map(([key, v]) => [key, v * k]))
 }
 
 describe('real-world setups that used to break tracking', () => {
@@ -444,6 +465,177 @@ describe('real-world setups that used to break tracking', () => {
     }
     expect(peeks).toBe(1)
     expect(bad).toBeLessThan(4)
+  })
+})
+
+describe('what recordings of real people showed', () => {
+  const user = makeUser()
+  const near = (value, expected, within = 160) => expect(Math.abs(value - expected), `${value} ms instead of about ${expected}`).toBeLessThanOrEqual(within)
+
+  it('eyes narrowed at the screen (a frown, a laugh, bright light) are not a look at the keys', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'squint', ms: 4000 }, { kind: 'screen', ms: 4000 }])
+    expect(peeksOf(r)).toHaveLength(0)
+    expect(r.summary.glances).toBe(0)
+    near(r.summary.screenMs, 12000)
+  })
+
+  it('narrowed eyes prove nothing for someone who peeks with the eyes only: that time is uncertain', () => {
+    const eyesOnly = makeUser({ downDelta: { pitch: 1 } })
+    const r = pipeline(eyesOnly, [{ kind: 'screen', ms: 4000 }, { kind: 'squint', ms: 4000 }, { kind: 'screen', ms: 4000 }])
+    expect(peeksOf(r)).toHaveLength(0)
+    near(r.summary.uncertainMs, 4000, 300)
+    expect(r.summary.lostCauses.shut).toBeGreaterThan(3500)
+  })
+
+  it('blinking while the head nods is not a look, and blinking during a look does not end it', () => {
+    const nod = pipeline(user, [{ kind: 'screen', ms: 3000 }, { kind: 'down-blink', ms: 400 }, { kind: 'screen', ms: 3000 }])
+    expect(peeksOf(nod)).toHaveLength(0)
+    const look = pipeline(user, [{ kind: 'screen', ms: 3000 }, { kind: 'down', ms: 900 }, { kind: 'down-blink', ms: 400 }, { kind: 'down', ms: 900 }, { kind: 'down-blink', ms: 1600 }, { kind: 'down', ms: 700 }, { kind: 'screen', ms: 3000 }])
+    expect(look.summary.peeks).toBe(1)
+    near(look.summary.keyboardMs, 4500)
+  })
+
+  it('eyes that flicker between shut and unclear for seconds are not screen time', () => {
+    const profile = buildProfile(calibrationSamples(user))
+    const g = new GazeTracker(profile, paramsFor())
+    const tally = new SessionTally({ enabled: true, calibrated: true })
+    const shut = run(user, [{ kind: 'blink', ms: 200000 }], { seed: 'x' })
+    run(user, [{ kind: 'screen', ms: 3000 }, { kind: 'blink', ms: 4000 }]).forEach((f, i) => {
+      // every third frame reads the lower lid a little too low to be sure
+      const eyes = f.kind === 'blink' ? { ...shut[i].features, ...(i % 3 ? {} : { lidTop: 0.03, openness: 0.055 }) } : f.features
+      tally.update(f.t, g.update(f.t, eyes))
+    })
+    expect(g.state).toBe(STATE.UNCERTAIN)
+    near(tally.ms.screen, 3000)
+    expect(tally.ms.keyboard).toBe(0)
+  })
+
+  it('a head tilted far to the side while reading is not a look at the keys', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'tilt', ms: 6000 }, { kind: 'screen', ms: 4000 }])
+    expect(peeksOf(r)).toHaveLength(0)
+    expect(r.summary.screenMs).toBeGreaterThan(13000)
+  })
+
+  it('bending so far down that the camera loses the face is still the same look', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'deep', ms: 700 }, { kind: 'noface', ms: 5000 }, { kind: 'deep', ms: 300 }, { kind: 'screen', ms: 4000 }])
+    expect(r.summary.peeks).toBe(1)
+    near(r.summary.keyboardMs, 6000)
+    expect(r.summary.unavailableMs).toBeLessThan(150) // only the first pictures, before tracking starts
+  })
+
+  it('a look is confirmed even when the face disappears before the confirmation time is over', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'deep', ms: 250 }, { kind: 'noface', ms: 2000 }, { kind: 'screen', ms: 4000 }])
+    expect(r.summary.peeks).toBe(1)
+    near(r.summary.keyboardMs, 2250)
+  })
+
+  it('a face that stays away after a look: the look ends where it was last seen, the rest is not measured', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'deep', ms: 1000 }, { kind: 'noface', ms: 15000 }, { kind: 'screen', ms: 4000 }])
+    expect(r.summary.peeks).toBe(1)
+    near(r.summary.keyboardMs, 1000)
+    near(r.summary.unavailableMs, 15000, 300)
+    near(r.summary.longestPeekMs, 1000)
+  })
+
+  it('a face that disappears while looking at the screen is not measured, from the moment it is gone', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'noface', ms: 5000 }, { kind: 'screen', ms: 4000 }])
+    near(r.summary.unavailableMs + r.summary.uncertainMs, 5000, 300)
+    near(r.summary.screenMs, 8000, 300)
+  })
+
+  it('turning so far away that the camera loses the face stays "away"', () => {
+    const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'away', ms: 600 }, { kind: 'noface', ms: 4000 }, { kind: 'away', ms: 400 }, { kind: 'screen', ms: 4000 }])
+    near(r.summary.awayMs, 5000, 300)
+    expect(r.summary.peeks).toBe(0)
+  })
+
+  it('pictures that stop coming end a look; the gap is not measured', () => {
+    const profile = buildProfile(calibrationSamples(user))
+    const g = new GazeTracker(profile, paramsFor())
+    const tally = new SessionTally({ enabled: true, calibrated: true })
+    const frames = [...run(user, [{ kind: 'screen', ms: 3000 }, { kind: 'down', ms: 1500 }]), ...run(user, [{ kind: 'screen', ms: 3000 }], { t0: 12500, seed: 'later' })]
+    for (const f of frames) tally.update(f.t, g.update(f.t, f.features))
+    expect(tally.peeks).toHaveLength(1)
+    near(tally.peeks[0].durationMs, 1500)
+    near(tally.ms.keyboard, 1500)
+    near(tally.ms.unavailable + tally.ms.uncertain, 8000, 300)
+  })
+
+  it('every moment of a run is counted once, in the right place', () => {
+    for (const fps of [20, 8, 5]) {
+      const r = pipeline(user, [
+        { kind: 'screen', ms: 6000 }, { kind: 'down', ms: 2000 }, { kind: 'screen', ms: 4000 }, { kind: 'away', ms: 3000 }, { kind: 'down', ms: 2500 },
+        { kind: 'screen', ms: 3000 }, { kind: 'noface', ms: 3000 }, { kind: 'screen', ms: 5000 }, { kind: 'blink', ms: 3000 }, { kind: 'screen', ms: 4000 },
+      ], { fps, seed: `sum${fps}` })
+      const s = r.summary
+      const within = 250 + 2000 / fps // the camera can only see a change with its next pictures
+      near(s.keyboardMs, 4500, within)
+      near(s.awayMs, 3000, within)
+      near(s.unavailableMs + s.uncertainMs, 6000, within + 3000 / fps)
+      near(s.screenMs, 22000, within + 3000 / fps)
+      expect(s.peeks).toBe(2)
+      expect(s.totalMs).toBe(Math.round(r.frames.at(-1).t - r.frames[0].t))
+      expect(Math.abs(s.screenMs + s.keyboardMs + s.awayMs + s.uncertainMs + s.unavailableMs + Math.round(r.tally.ms.glanceKeyboard + r.tally.ms.glanceAway) - s.totalMs)).toBeLessThan(5)
+      const inPeeks = r.tally.peeks.reduce((sum, p) => sum + p.durationMs, 0)
+      near(inPeeks, s.keyboardMs, 1)
+    }
+  })
+
+  it('follows a new posture on a slow computer as well (5 pictures a second)', () => {
+    const g = new GazeTracker(buildProfile(calibrationSamples(user)), paramsFor())
+    for (const f of run(user, [{ kind: 'screen', ms: 40000, shift: postureShift(0.35) }], { fps: 5, seed: 'slow-posture' })) g.update(f.t, f.features)
+    expect(g.tOffset).toBeGreaterThan(0.1)
+  })
+
+  // four screen captures and two looks as the calibration takes them on a slow computer: about 28 pictures a look
+  const slowCalibration = (look, person = user) => {
+    const { screenSegments, down } = calibrationSamples(person, { frames: 140 })
+    const downSegments = [down.slice(0, 28), down.slice(28, 56)].map((seg) => seg.map(look))
+    return { screen: screenSegments.flat(), down: downSegments.flat(), screenSegments, downSegments }
+  }
+  const lids = (f, open) => ({ ...f, lidTop: f.lidTop + f.openness - open, openness: open })
+
+  it('a look during which the lids go from almost shut to half open can be calibrated', () => {
+    const c = slowCalibration((f, i) => lids(f, i < 11 ? 0.09 : 0.24))
+    const p = buildProfile(c)
+    expect(p.counts).toMatchObject({ down: 56, downRaw: 56 })
+    expect(p.quality.level).toBe('good')
+  })
+
+  it('a few blinks during a look are still left out', () => {
+    const p = buildProfile(slowCalibration((f, i) => (i % 9 === 4 ? lids(f, 0.04) : f)))
+    expect(p.counts).toMatchObject({ down: 50, downRaw: 56 })
+  })
+
+  it.each([5, 8, 24])('leaning back with the chin up for a while, then coming back, is not a look (%i pictures a second)', (fps) => {
+    const back = { pitch: 1.3 } // nobody comes back to exactly the same place
+    // eyes that keep moving during the look, as in the recordings: the head then decides most of the score
+    const moving = buildProfile(slowCalibration((f, i) => ({ ...lids(f, i < 11 ? 0.09 : 0.3), blink: i < 11 ? 0.45 : 0.1, gazeV: f.gazeV - (i % 5) * 0.012 }), steadyUser()))
+    for (const [person, profile] of [[user], [steadyUser(), moving]]) for (const seed of ['a', 'b', 'c', 'd']) {
+      const r = pipeline(person, [{ kind: 'screen', ms: 6000 }, { kind: 'chin-up', ms: 9000 }, { kind: 'screen', ms: 9000, shift: back }, { kind: 'down', ms: 2000 }, { kind: 'screen', ms: 9000, shift: back }], { fps, seed, profile })
+      const at = peeksOf(r).map((e) => Math.round(e.startT))
+      expect(at, `looks at ${at}`).toHaveLength(1)
+      near(at[0], 24000, Math.max(250, 4000 / fps)) // to within four pictures
+      near(r.summary.keyboardMs, 2000, 400)
+      near(r.summary.screenMs, 33000, 700) // and none of it is "uncertain" either
+      expect(r.summary.glances).toBe(0)
+    }
+  })
+
+  it.each([['the head higher', { pitch: -6.5 }], ['the camera moved', postureShift(-0.45)]])('with %s for good, looks are still seen', (_, shift) => {
+    const sc = [{ kind: 'screen', ms: 20000, shift }]
+    for (let i = 0; i < 6; i++) sc.push({ kind: 'down', ms: 1500, shift }, { kind: 'screen', ms: 5000, shift })
+    const r = pipeline(user, sc)
+    expect(r.summary.peeks).toBe(6)
+    near(r.summary.keyboardMs, 9000, 900)
+  })
+
+  it('no signal counts for more than it would on its own', () => {
+    // two signals that move together, one of them carrying almost no difference between the looks
+    const c = calibrationSamples(makeUser({ downDelta: { lookDown: -0.05 } }), { frames: 200 })
+    const lean = (f) => ({ ...f, lookDown: f.lookDown + (f.lidTop + 0.24) * 1.5 })
+    const p = buildProfile({ screen: c.screen.map(lean), down: c.down.map(lean), screenSegments: c.screenSegments.map((s) => s.map(lean)), downSegments: c.downSegments.map((s) => s.map(lean)) })
+    for (const a of p.axes) expect(Math.abs(a.w)).toBeLessThanOrEqual(Math.abs(a.sep / a.scale) + 1e-9)
   })
 })
 
@@ -554,16 +746,16 @@ describe('calibration internals', () => {
 describe('several ways of looking at the keyboard', () => {
   // This user sometimes tilts their head to look down and sometimes drops only their eyes.
   const user = makeUser()
-  const tilt = { pitch: 16, gazeV: 0.012, gazeLid: 0.03, lidTop: 0.012, lookDown: 0.1, blink: 0.05 }
-  const eyesOnly = { pitch: 1.5, gazeV: 0.07, gazeLid: 0.16, lidTop: 0.07, lookDown: 0.5, blink: 0.25 }
-  const capture = (delta, open, seed) => run(makeUser({ downDelta: delta, downOpen: open }), [{ kind: 'down', ms: 3000 }], { seed }).map((f) => f.features)
+  const tilt = { pitch: 18, gazeV: 0.02, gazeLid: -0.02, lidTop: 0.05, low: 0, lookDown: 0.05, blink: 0.06 }
+  const eyesOnly = { pitch: 1.5, gazeV: 0.08, gazeLid: -0.15, lidTop: 0.17, low: -0.005, lookDown: 0.2, blink: 0.3 }
+  const capture = (delta, seed) => run(makeUser({ downDelta: delta }), [{ kind: 'down', ms: 3000 }], { seed }).map((f) => f.features)
   const base = calibrationSamples(user)
-  const segA = capture(tilt, 0.95, 'a')
-  const segB = capture(eyesOnly, 0.68, 'b')
+  const segA = capture(tilt, 'a')
+  const segB = capture(eyesOnly, 'b')
   const profile = buildProfile({ screen: base.screen, screenSegments: base.screenSegments, down: [...segA, ...segB], downSegments: [segA, segB] })
 
-  const peeksFor = (delta, open, seed) => {
-    const u = makeUser({ downDelta: delta, downOpen: open })
+  const peeksFor = (delta, seed) => {
+    const u = makeUser({ downDelta: delta })
     const sc = []
     for (let i = 0; i < 10; i++) sc.push({ kind: 'screen', ms: 3000 }, { kind: 'down', ms: 1000 })
     sc.push({ kind: 'screen', ms: 2000 })
@@ -580,8 +772,8 @@ describe('several ways of looking at the keyboard', () => {
   })
 
   it('detects head-tilt peeks AND eyes-only peeks', () => {
-    expect(peeksFor(tilt, 0.95, 't1')).toBeGreaterThanOrEqual(9)
-    expect(peeksFor(eyesOnly, 0.68, 'e1')).toBeGreaterThanOrEqual(9)
+    expect(peeksFor(tilt, 't1')).toBeGreaterThanOrEqual(9)
+    expect(peeksFor(eyesOnly, 'e1')).toBeGreaterThanOrEqual(9)
   })
 
   it('still produces no peeks for pure screen-looking and nodding', () => {

@@ -30,3 +30,10 @@ export function specToParams(spec) {
   if (spec.label) p.set('label', spec.label)
   return p.toString()
 }
+
+/** Where a piece of advice leads: { to, label }, or null when there is nothing to open. */
+export function adviceLink(action) {
+  if (action?.type === 'lesson') return { to: `/learn/${action.lessonId}`, label: `Open lesson ${action.lessonId}` }
+  if (action?.type === 'practice') return { to: `/practice?${specToParams(action.spec)}`, label: action.label ?? 'Start drill' }
+  return action?.to ? { to: action.to, label: action.label ?? 'Open' } : null
+}

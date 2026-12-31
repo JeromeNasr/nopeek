@@ -2,7 +2,7 @@
 // between measured time and time we could not measure. Unavailable or uncertain
 // time is NEVER counted as good visual discipline.
 
-import { STATE } from './classifier.js'
+import { STALL_MS, STATE } from './classifier.js'
 
 export const TRACKING_STATUS = Object.freeze({
   DISABLED: 'disabled', // the user turned tracking off
@@ -54,11 +54,11 @@ export class SessionTally {
     return 'unavailable'
   }
 
-  _move(from, to, ms) {
-    const src = this._bucketOfState(from)
+  _move(src, to, ms) {
     const m = Math.max(0, Math.min(ms, this.ms[src]))
     this.ms[src] -= m
     this.ms[to] += m
+    return m
   }
 
   /** A look that began before the run started only counts from the start of the run. */
@@ -73,44 +73,46 @@ export class SessionTally {
     this.causes[c] = (this.causes[c] ?? 0) + ms
   }
 
-  /** Feed each tracker output. */
+  /**
+   * Feed each tracker output. The time since the previous picture goes to the state the tracker is in
+   * now. Looks are confirmed a moment after they begin and end, so the pictures in between, which
+   * went to the state before, are then moved to where they belong.
+   */
   update(t, out) {
     if (this.startT == null) this.startT = t
-    if (this.lastT != null) {
-      const dt = t - this.lastT
-      if (dt > 0) {
-        // a long gap means frames stopped arriving (tab hidden, stalled): not measured
-        const bucket = dt > 1000 ? 'unavailable' : this._bucketOfState(out.state)
-        this.ms[bucket] += dt
-        if (bucket === 'uncertain') this._cause(out.cause ?? 'unclear', dt)
-        else if (bucket === 'unavailable') this._cause(dt > 1000 ? 'stalled' : out.cause ?? 'no-face', dt)
-      }
+    const prev = this.lastT
+    const now = this._bucketOfState(out.state)
+    if (prev != null && t > prev) {
+      const dt = t - prev
+      // a long gap means frames stopped arriving (tab hidden, stalled): not measured
+      const bucket = dt > STALL_MS ? 'unavailable' : now
+      this.ms[bucket] += dt
+      if (bucket === 'uncertain') this._cause(out.cause ?? 'unclear', dt)
+      else if (bucket === 'unavailable') this._cause(dt > STALL_MS ? 'stalled' : out.cause ?? 'no-face', dt)
     }
     this.lastT = t
+    const since = (from) => (prev == null ? 0 : prev - Math.max(from, this.startT))
+    let ended = false
     for (const e of out.events ?? []) {
       switch (e.type) {
-        case 'peek-start':
-          this._move(e.from ?? STATE.SCREEN, 'keyboard', e.confirmedAt - e.startT)
-          break
         case 'peek-end':
-          this._addPeek(e.startT, e.durationMs)
-          // frames after the real return to screen were tallied as keyboard until debounce expired
-          this.ms.keyboard = Math.max(0, this.ms.keyboard - Math.max(0, t - e.endT))
-          this.ms.screen += Math.max(0, t - e.endT)
-          break
-        case 'away-start':
-          this._move(e.from ?? STATE.SCREEN, 'away', e.confirmedAt - e.startT)
-          break
         case 'away-end':
-          this.awayEpisodes++
+        case 'lost': {
+          if (e.type === 'peek-end') this._addPeek(e.startT, e.durationMs)
+          else if (e.type === 'away-end') this.awayEpisodes++
+          const m = this._move(e.type === 'peek-end' ? 'keyboard' : e.type === 'away-end' ? 'away' : this._bucketOfState(e.from), now, since(e.endT))
+          if (now === 'uncertain' || now === 'unavailable') this._cause(out.cause ?? (now === 'unavailable' ? 'no-face' : 'unclear'), m)
+          ended = true
+          break
+        }
+        case 'peek-start':
+        case 'away-start':
+          // when one look turns straight into another, ending the first has moved the time already
+          if (!ended) this._move(this._bucketOfState(e.from ?? STATE.SCREEN), now, since(e.startT))
           break
         case 'glance':
-          if (e.kind === 'keyboard') {
-            this.glances++
-            this._move(e.from ?? STATE.SCREEN, 'glanceKeyboard', e.durationMs)
-          } else {
-            this._move(e.from ?? STATE.SCREEN, 'glanceAway', e.durationMs)
-          }
+          if (e.kind === 'keyboard') this.glances++
+          this._move(this._bucketOfState(e.from ?? STATE.SCREEN), e.kind === 'keyboard' ? 'glanceKeyboard' : 'glanceAway', Math.min(e.durationMs, t - this.startT))
           break
         default:
           break

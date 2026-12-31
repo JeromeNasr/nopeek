@@ -7,6 +7,7 @@ const TEXT = {
   edge: 'Part of your face was outside the camera picture. Re-centre the screen or the camera.',
   glare: 'The camera saw your two eyes differently, which usually means glasses glare or something covering one eye. Tilting the screen a little often removes reflections.',
   tilted: 'Your head was tilted a lot, which makes the eyes hard to read. Try to keep your head level.',
+  shut: 'Your eyes looked closed or narrowed for part of the run. A lamp or window shining straight into your eyes can make you squint.',
   'no-face': 'The camera could not see your face for part of the run. Check that the camera is not covered and that you stay in view.',
   stalled: 'The camera stopped delivering pictures for a while (the tab may have been in the background, or the computer was busy). Closing other heavy tabs or choosing light mode in Settings can help.',
 }

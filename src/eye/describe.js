@@ -8,6 +8,7 @@ const UNCERTAIN_TEXT = {
   edge: ['Face partly out of view', 'Part of your face is outside the camera picture.'],
   glare: ['Eyes hard to read', 'Glasses glare or something covering one eye.'],
   tilted: ['Head tilted', 'Keep your head level so the eyes can be read.'],
+  shut: ['Eyes closed?', 'Your eyes look closed or narrowed, so the tracker cannot see where they point.'],
 }
 
 export function describeEye(eye) {

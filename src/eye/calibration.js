@@ -25,10 +25,13 @@ const SD_FLOOR = {
   pitch: 0.6, gazeV: 0.003, gazeLid: 0.015, lidTop: 0.005, openness: 0.008, lookDown: 0.02, blink: 0.02,
   yaw: 1.0, gazeH: 0.004, roll: 0.8, faceWidth: 0.003,
 }
+const LOWER_LID_FLOOR = 0.005
 const MIN_SNR = 1.0
 const SHRINKAGE = 0.25
 export const MIN_SAMPLES = 40
 export const PROFILE_VERSION = 5
+/** Raised when profiles are fitted better from the same numbers; session.js then fits stored ones again. */
+export const PROFILE_FIT = 2
 // emission model: real typing is less tidy than calibration, so both score
 // distributions are widened, and real peeks are often shallower than the requested one
 export const SCREEN_WIDEN = 1.6
@@ -49,13 +52,19 @@ export function robustStats(values, floor = 0) {
   return { median: med, sd: Math.max(mad2, floor), n: keep.length }
 }
 
-/** Drop blinks (relative to the same capture) and frames with a broken landmark fit. */
-export function cleanSamples(samples) {
-  const open = median(samples.filter((s) => s && s.openness != null).map((s) => s.openness))
-  return samples.filter(
-    (s) => s && (s.openness == null || open === 0 || s.openness >= open * 0.6) && (s.eyeDisagreement ?? 0) < 0.2,
-  )
+/**
+ * Drop blinks (relative to the same capture) and frames with a broken landmark fit.
+ * During one look down the lids can go from almost shut to half open and back. So there, low lids count
+ * as blinks only while they are few; otherwise that is simply how this person looks at the keyboard.
+ */
+export function cleanSamples(samples, { lookingDown = false } = {}) {
+  const sound = samples.filter((s) => s && (s.eyeDisagreement ?? 0) < 0.2)
+  const open = median(sound.filter((s) => s.openness != null).map((s) => s.openness))
+  const kept = sound.filter((s) => s.openness == null || open === 0 || s.openness >= open * 0.6)
+  return lookingDown && kept.length < sound.length * 0.8 ? sound : kept
 }
+const cleanScreen = (samples) => cleanSamples(samples)
+const cleanDown = (samples) => cleanSamples(samples, { lookingDown: true })
 
 /** Live positioning guidance from a single frame's features. */
 export function preflight(features, brightness = null) {
@@ -74,12 +83,20 @@ export function preflight(features, brightness = null) {
   return issues
 }
 
+/**
+ * How far the lower eyelid sits below the line between the eye corners, in eye widths. It does not
+ * tell the two looks apart, but it tells both of them from a blink or a squint (see readLids in classifier.js).
+ */
+export const lowerLid = (f) => (Number.isFinite(f?.lidTop) && Number.isFinite(f?.openness) ? f.lidTop + f.openness : null)
+
 function classStats(samples) {
   const out = {}
   for (const k of [...SIGNALS, ...CONTEXT]) {
     const vals = samples.map((s) => s[k]).filter((x) => Number.isFinite(x))
     out[k] = vals.length >= 3 ? robustStats(vals, SD_FLOOR[k]) : null
   }
+  const low = samples.map(lowerLid).filter((x) => x != null)
+  out.lowerLid = low.length >= 3 ? robustStats(low, LOWER_LID_FLOOR) : null
   return out
 }
 
@@ -128,9 +145,11 @@ function ldaWeights(axes, s, d, sStats, dStats) {
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) C[i][j] = (C[i][j] / m) * (1 - SHRINKAGE) + (i === j ? SHRINKAGE : 0)
   const delta = axes.map((a) => a.sep / a.scale)
   let w = solve(C, delta) ?? delta
-  // A weight that votes against its own signal's direction is a suppressor effect;
-  // it is fragile when a signal drops out, so those are removed.
-  w = w.map((wi, i) => (wi * delta[i] > 0 ? wi : 0))
+  // A weight that votes against its own signal's direction is a suppressor effect; it is fragile
+  // when a signal drops out, so those are removed. For the same reason no signal may count for more
+  // than it would on its own: a weak one blown up by its correlation with others misreads every look
+  // that differs a little from the calibrated one.
+  w = w.map((wi, i) => (wi * delta[i] > 0 ? Math.sign(wi) * Math.min(Math.abs(wi), Math.abs(delta[i])) : 0))
   if (w.every((x) => x === 0)) w = delta
   return w
 }
@@ -303,10 +322,11 @@ function frameErrors(model, s, d) {
  * @param {object[][]} [data.downSegments]
  */
 export function buildProfile({ screen, down, brightness = null, screenSegments = null, downSegments = null }) {
-  const s = cleanSamples(screen)
-  const d = cleanSamples(down)
+  const s = cleanScreen(screen)
+  const d = cleanDown(down)
   const base = {
     version: PROFILE_VERSION,
+    fit: PROFILE_FIT,
     createdAt: Date.now(),
     counts: { screen: s.length, down: d.length, screenRaw: screen.length, downRaw: down.length },
     brightness,
@@ -317,12 +337,12 @@ export function buildProfile({ screen, down, brightness = null, screenSegments =
       ok: false,
       quality: {
         level: 'insufficient',
-        issues: [{ id: 'few-samples', severity: 'error', message: 'Not enough clear frames were captured. Keep your face in view and your eyes on the target during each step.' }],
+        issues: [{ id: 'few-samples', severity: 'error', message: 'Too few clear pictures of your eyes were captured. Keep your whole face in view during each step. If this computer is busy, close other heavy tabs or programs first.' }],
       },
     }
   }
 
-  const dSegAll = (downSegments ?? []).map(cleanSamples)
+  const dSegAll = (downSegments ?? []).map(cleanDown)
   const model = fitFull(s, d, dSegAll)
   const profile = { ...base, ...model }
   if (model.axes.length === 0 || !model.emission) {
@@ -355,7 +375,7 @@ export function buildProfile({ screen, down, brightness = null, screenSegments =
   let validated = false
   let cvFalsePositive = null
   let cvFalseNegative = null
-  const sSeg = (screenSegments ?? []).map(cleanSamples).filter((x) => x.length >= 8)
+  const sSeg = (screenSegments ?? []).map(cleanScreen).filter((x) => x.length >= 8)
   const dSeg = dSegAll.filter((x) => x.length >= 8)
   if (sSeg.length >= 2 && dSeg.length >= 2) {
     let fp = 0

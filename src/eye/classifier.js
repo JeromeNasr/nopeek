@@ -17,7 +17,7 @@
 //   uncertain    we cannot tell (poor measurements, or evidence that stays ambiguous)
 //   unavailable  no face / camera lost
 
-import { frameLLR, projectScore, signalZ } from './calibration.js'
+import { frameLLR, lowerLid, projectScore, signalZ } from './calibration.js'
 
 /**
  * One-Euro filter (Casiez et al.): heavy smoothing while a signal is steady, little
@@ -60,6 +60,9 @@ export const STATE = Object.freeze({
   UNAVAILABLE: 'unavailable',
 })
 
+/** Pictures further apart than this are a gap in the measurement, not one long look. */
+export const STALL_MS = 1000
+
 export const SENSITIVITY = {
   relaxed: { confirmDownMs: 600, pEnter: 0.95 },
   balanced: { confirmDownMs: 280, pEnter: 0.9 },
@@ -74,23 +77,35 @@ export const DEFAULT_PARAMS = {
   confirmAwayMs: 800,
   minBriefMs: 150,
   noFaceGraceMs: 600,
+  // no pictures for this long (tab in the background, computer busy): nothing was measured
+  stallMs: STALL_MS,
+  // bending far down or turning away hides the face from the camera; that state is kept this long
+  hiddenFaceMs: 8000,
+  hiddenDipDeg: 12,
   reacquireFrames: 3,
   uncertainAfterMs: 1200,
   // Eyes that look "closed" for longer than a blink while typing are, with a webcam above
   // the screen, almost always looking down at the keys.
   closedAsDownMs: 600,
   closedLLR: 1.2,
+  // eyes narrowed while the head is where it is when reading the screen
+  squintLLR: -0.7,
   // HMM priors: roughly one look down every 4 s, a look lasts about 1 s
   rateToKeyboard: 0.25,
   rateToScreen: 1.0,
   yawAwayDeg: 22,
+  // tilted this much more than during calibration, the head angle is no longer comparable
+  rollPitchDeg: 25,
   gazeAwayH: 0.22,
   upScore: -0.9,
+  // score of the eyes alone below which a bent head is not a look at the keyboard
+  eyesUpScore: 0.3,
   minConfidence: 0.5,
   // posture adaptation
   adaptWindowMs: 20000,
   adaptEveryMs: 1000,
-  adaptMinFrames: 120,
+  adaptMinMs: 5000,
+  adaptMinFrames: 40,
   adaptMaxOffset: 0.4,
 }
 
@@ -136,46 +151,102 @@ function isClosed(profile, f) {
   return byLids || byShape
 }
 
+/** Heights of the lower eyelid for this user: below `raised` it is pushed up, from `normal` on it is where it always is. */
+function lowerLidLevels(profile) {
+  const at = (st) => st?.lowerLid?.median ?? (st?.lidTop && st?.openness ? st.lidTop.median + st.openness.median : null)
+  const screen = at(profile.screen)
+  const downs = [profile.down, ...(profile.protos ?? []).map((p) => p.down)].map(at).filter((x) => x != null)
+  if (screen == null || screen < 0.04 || !downs.length) return null
+  const down = Math.min(...downs)
+  return { raised: Math.min(screen * 0.66, down - 0.02), normal: Math.min(screen * 0.8, down - 0.005) }
+}
+
+/**
+ * Eyes that look shut are either shut or looking far down, and the LOWER eyelid tells which: a blink,
+ * a squint or a laugh pushes it up, a look down leaves it where it is or lowers it a little.
+ *   'shut'     blinking, or eyes held closed: nothing to read
+ *   'squint'   eyes narrowed but open: the lids say nothing about where the eyes point
+ *   'lowered'  lids over the eyes because the eyes look far down
+ *   'closed'   looks shut, and it is not clear which of these it is
+ *   null       eyes open as usual
+ */
+export function readLids(profile, f) {
+  const closed = isClosed(profile, f)
+  const low = lowerLid(f)
+  const levels = low == null ? null : lowerLidLevels(profile)
+  const open = profile.screen.openness?.median
+  if (levels && open && f.openness < open * 0.75) {
+    if (low < levels.raised) return f.openness < open * 0.28 ? 'shut' : 'squint'
+    if (closed && low >= levels.normal) return 'lowered'
+  }
+  return closed ? 'closed' : null
+}
+
+/** The head is where it is when reading the screen, and this user bends it for every way of peeking they showed. */
+function headOnScreen(profile, f, offset) {
+  const s = profile.screen.pitch
+  if (!s || f.pitch == null) return false
+  const x = f.pitch - s.median - (offset?.pitch ?? 0)
+  const looks = profile.protos?.length ? profile.protos.map((p) => p.down) : [profile.down]
+  return looks.every((d) => d?.pitch && Math.abs(d.pitch.median - s.median) > 4 * s.sd && x / (d.pitch.median - s.median) < 0.3)
+}
+
+/** The score of the eyes and lids alone: it stays the same when only the head moves. */
+const eyesScore = (profile, f, offset) => projectScore(profile, { ...f, pitch: null }, offset).t
+
 /**
  * Score one frame. Pure function: no temporal logic.
+ * `tOffset` and `eyesOffset` say how far the score, and the score of the eyes alone, have moved since the calibration.
  * @returns {{ label: 'screen'|'down'|'ambiguous'|'closed'|'away'|'uncertain', t: number|null, llr: number|null, z: object, confidence: number, reason?: string }}
  */
-export function scoreFrame(profile, f, { params = DEFAULT_PARAMS, offset = null, tOffset = 0, brightness = null } = {}) {
-  const confidence = frameConfidence(f, brightness)
+export function scoreFrame(profile, frame, { params = DEFAULT_PARAMS, offset = null, tOffset = 0, eyesOffset = 0, brightness = null } = {}) {
+  const confidence = frameConfidence(frame, brightness)
+  // A strongly tilted head changes the measured head angle, but not what the eyes show: judge by the eyes alone.
+  const rolled = frame.roll != null && profile.screen.roll != null && Math.abs(frame.roll - profile.screen.roll.median) > params.rollPitchDeg
+  const f = rolled ? { ...frame, pitch: null } : frame
   const { t, z: rawZ } = projectScore(profile, f, offset)
   const z = signalZ(profile, f, offset)
   if (confidence < params.minConfidence) return { label: 'uncertain', t, llr: null, z, confidence, reason: 'low-confidence', cause: lowConfidenceCause(f, brightness) }
   if (t == null) return { label: 'uncertain', t: null, llr: null, z: rawZ, confidence, reason: 'no-signal' }
 
-  if (isClosed(profile, f)) {
-    // A blink and a very deep look down both close the eyes. A clearly dipped head says "look";
-    // otherwise the tracker decides by duration (blinks are short).
-    if (!(z.pitch != null && z.pitch >= 0.6)) return { label: 'closed', t, llr: null, z, confidence, reason: 'eyes-closed' }
-  }
-
   // Away: head turned sideways, eyes far to the side, or looking well above the screen.
   const sYaw = profile.screen.yaw
   const yawDev = f.yaw != null && sYaw ? Math.abs(f.yaw - sYaw.median - (offset?.yaw ?? 0)) : 0
   const yawLimit = Math.max(params.yawAwayDeg, (sYaw?.sd ?? 0) * 3.5)
+  if (yawDev > yawLimit) return { label: 'away', t, llr: null, z, confidence, reason: 'head-turned' }
+
+  const lids = readLids(profile, f)
+  if (lids === 'shut' || lids === 'squint') {
+    // The lids cannot be read. The head can still vouch for the screen, never for the keyboard.
+    const screen = lids === 'squint' && headOnScreen(profile, f, offset)
+    return { label: screen ? 'screen' : 'closed', t, llr: screen ? params.squintLLR : null, z, confidence, reason: lids, cause: 'shut', raised: true }
+  }
+  // Shut or looking far down? A clearly bent head says "look"; otherwise the tracker decides by duration.
+  if (lids === 'closed' && !(z.pitch != null && z.pitch >= 0.6)) return { label: 'closed', t, llr: null, z, confidence, reason: 'eyes-closed' }
+
   const sGaze = profile.screen.gazeH
   const gazeHDev = f.gazeH != null && sGaze ? Math.abs(f.gazeH - sGaze.median) : 0
   const gazeLimit = Math.max(params.gazeAwayH, (sGaze?.sd ?? 0) * 4)
-  const tc = t - tOffset
-  if (yawDev > yawLimit || (gazeHDev > gazeLimit && yawDev > yawLimit * 0.5) || tc < params.upScore) {
-    return { label: 'away', t, llr: null, z, confidence, reason: yawDev > yawLimit ? 'head-turned' : tc < params.upScore ? 'looking-up' : 'eyes-sideways' }
-  }
-
-  // A dipped head with the eyes rolled UP toward the screen is thinking or nodding, not a peek.
-  // (Eyes dropping while the head stays still is a real, eyes-only peek and is NOT excluded.)
-  const eyeZ = ['gazeV', 'gazeLid', 'lidTop', 'lookDown'].map((k) => z[k]).filter((v) => v != null)
-  const eyeMean = eyeZ.length ? eyeZ.reduce((x, y) => x + y, 0) / eyeZ.length : null
-  if (z.pitch != null && z.pitch > 0.5 && eyeMean != null && eyeMean < -0.2) {
-    return { label: 'uncertain', t, llr: null, z, confidence, reason: 'head-down-eyes-up' }
+  const up = t - tOffset < params.upScore
+  if (up || (gazeHDev > gazeLimit && yawDev > yawLimit * 0.5)) {
+    return { label: 'away', t, llr: null, z, confidence, reason: up ? 'looking-up' : 'eyes-sideways' }
   }
 
   // evidence, weighted by how much the measurements can be trusted
-  const raw = frameLLR(profile, t, tOffset)
+  let raw = frameLLR(profile, t, tOffset)
   if (raw == null) return { label: 'uncertain', t, llr: null, z, confidence, reason: 'no-model' }
+
+  // A bent head whose eyes still look the way they do on the screen is thinking or nodding, not a peek.
+  // (Eyes dropping while the head stays still is a real, eyes-only peek and is NOT excluded.)
+  const bent = z.pitch != null && z.pitch > 0.5
+  if (raw > 0 && (bent || tOffset < 0)) {
+    const eyes = eyesScore(profile, f, offset)
+    const eyesUp = eyes != null && eyes - (tOffset > 0 ? tOffset : eyesOffset) < params.eyesUpScore
+    if (eyesUp && bent) return { label: 'uncertain', t, llr: null, z, confidence, reason: 'head-down-eyes-up' }
+    // The tracker had got used to a higher head (leaning back, chin up) and the head comes down again: with
+    // the eyes up, or nothing to read from them, that is the calibrated posture and not a look half way down.
+    if (tOffset < 0 && (eyesUp || eyes == null)) raw = frameLLR(profile, t, 0)
+  }
   const llr = raw * Math.min(1, confidence)
   const label = llr > 0.5 ? 'down' : llr < -0.5 ? 'screen' : 'ambiguous'
   return { label, t, llr, z, confidence }
@@ -185,7 +256,7 @@ const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.max(0, M
 
 /**
  * Temporal filter + state machine. Feed it timestamped feature frames; it emits events
- * (peek-start / peek-end / glance / away-start / away-end) and keeps `state` current.
+ * (peek-start / peek-end / glance / away-start / away-end / lost) and keeps `state` current.
  */
 export class GazeTracker {
   constructor(profile, params = DEFAULT_PARAMS) {
@@ -204,6 +275,8 @@ export class GazeTracker {
     this.uncertainSince = null
     this.ambiguousSince = null
     this.closedSince = null
+    this.closedVotes = 0
+    this.hidden = null // what it means if the face disappears now: 'down' (bent far down), 'away' (turned) or unknown
     this.aboveSince = null // P(keyboard) first crossed 0.5 in this excursion
     this.aboveFrom = null
     this.enterSince = null // P(keyboard) >= pEnter continuously since
@@ -215,6 +288,7 @@ export class GazeTracker {
     this.awayStart = null
     this.offset = { pitch: 0, gazeV: 0, gazeLid: 0, lidTop: 0, openness: 0, lookDown: 0, blink: 0, yaw: 0 }
     this.tOffset = 0
+    this.eyesOffset = 0
     this.window = []
     this.lastAdapt = 0
     this.last = { label: 'none', t: null, llr: null, confidence: 0 }
@@ -246,24 +320,22 @@ export class GazeTracker {
     const p = this.params
     const events = []
     const emit = (e) => events.push(e)
+    if (this.lastT != null && t - this.lastT > p.stallMs) this._lose(this.lastT, emit)
     const dt = this.lastT == null ? 50 : Math.max(0, Math.min(500, t - this.lastT))
     this.lastT = t
 
     if (!features) {
       this.goodStreak = 0
       this.closedSince = null
-      if (this.lastFaceT == null || t - this.lastFaceT > p.noFaceGraceMs) {
-        this._closeOpenPeriods(t, emit)
-        this._clearCandidates()
-        this.pK = 0.05
-        this._set(STATE.UNAVAILABLE, t)
-      }
+      if (this.hidden === 'down' && this.state !== STATE.KEYBOARD && this.enterSince != null && t - this.enterSince >= p.confirmDownMs) this._confirmLook(t, emit)
+      if (this.hidden === 'away' && this.awayCand && t - this.awayCand.since >= p.confirmAwayMs) this._confirmAway(t, emit)
+      if (this.lastFaceT == null || t - this.lastFaceT > (this.hidden ? p.hiddenFaceMs : p.noFaceGraceMs)) this._lose(this.lastFaceT ?? t, emit)
       this.last = { label: 'none', t: null, llr: null, confidence: 0 }
       return this._out(events)
     }
     this.lastFaceT = t
 
-    const frame = scoreFrame(this.profile, features, { params: p, offset: this.offset, tOffset: this.tOffset, brightness })
+    const frame = scoreFrame(this.profile, features, { params: p, offset: this.offset, tOffset: this.tOffset, eyesOffset: this.eyesOffset, brightness })
     this.last = frame
 
     if (this.state === STATE.UNAVAILABLE) {
@@ -280,43 +352,47 @@ export class GazeTracker {
     // ---- evidence ------------------------------------------------------------------
     let llr = frame.llr
     if (frame.label === 'closed') {
-      this.closedSince ??= t
-      llr = t - this.closedSince >= p.closedAsDownMs ? p.closedLLR : null
+      if (this.closedSince == null) {
+        this.closedSince = t
+        this.closedVotes = 0
+      }
+      this.closedVotes += frame.raised ? 1 : -1 // did the lower lid close the eyes, for most of the time?
+      if (!frame.raised && this.closedVotes < 0 && t - this.closedSince >= p.closedAsDownMs) llr = p.closedLLR
     } else {
       this.closedSince = null
     }
+    // blinking or squinting during a look, with the head still down: the look goes on
+    const bent = frame.z?.pitch != null && frame.z.pitch >= 0.6
+    const holds = frame.raised && bent && this.state === STATE.KEYBOARD
 
-    // HMM predict (continuous-time switching) then update with this frame's evidence
-    const a = 1 - Math.exp(-(dt / 1000) * p.rateToScreen)
-    const b = 1 - Math.exp(-(dt / 1000) * p.rateToKeyboard)
-    let pk = this.pK * (1 - a) + (1 - this.pK) * b
-    if (llr != null && frame.label !== 'away') {
-      const odds = (pk / (1 - pk)) * Math.exp(llr)
-      pk = odds / (1 + odds)
+    if (!holds) {
+      // HMM predict (continuous-time switching) then update with this frame's evidence
+      const a = 1 - Math.exp(-(dt / 1000) * p.rateToScreen)
+      const b = 1 - Math.exp(-(dt / 1000) * p.rateToKeyboard)
+      let pk = this.pK * (1 - a) + (1 - this.pK) * b
+      if (llr != null && frame.label !== 'away') {
+        const odds = (pk / (1 - pk)) * Math.exp(llr)
+        pk = odds / (1 + odds)
+      }
+      this.pK = Math.min(1 - 1e-4, Math.max(1e-4, pk))
     }
-    this.pK = Math.min(1 - 1e-4, Math.max(1e-4, pk))
 
-    if (frame.llr != null && frame.confidence >= 0.7) this._adapt(t, frame.t)
+    if (frame.llr != null && frame.confidence >= 0.7 && !frame.raised) this._adapt(t, frame.t, eyesScore(this.profile, features, this.offset))
+
+    const dip = features.pitch != null && this.profile.screen.pitch ? Math.abs(features.pitch - this.profile.screen.pitch.median - this.offset.pitch) : 0
+    this.hidden = frame.reason === 'head-turned' ? 'away' : bent && dip >= p.hiddenDipDeg && this.pK >= p.pEnter ? 'down' : null
 
     // ---- away ----------------------------------------------------------------------
     if (frame.label === 'away') {
       this.awayExitSince = null
       if (this.state !== STATE.AWAY) {
         this.awayCand ??= { since: t, from: this.state }
-        if (t - this.awayCand.since >= p.confirmAwayMs) {
-          const { since, from } = this.awayCand
-          this.awayCand = null
-          if (this.state === STATE.KEYBOARD) this._endPeriod(since, emit, STATE.UNCERTAIN)
-          this._clearKeyboardCandidate()
-          this._set(STATE.AWAY, since)
-          this.awayStart = since
-          emit({ type: 'away-start', startT: since, confirmedAt: t, from })
-        }
+        if (t - this.awayCand.since >= p.confirmAwayMs) this._confirmAway(t, emit)
       }
       this.uncertainSince = null
       return this._out(events)
     }
-    if (this.awayCand) {
+    if (this.awayCand && frame.label !== 'closed') { // people blink while they turn their head
       const dur = t - this.awayCand.since
       if (dur >= p.minBriefMs) emit({ type: 'glance', kind: 'away', startT: this.awayCand.since, durationMs: dur, from: this.awayCand.from })
       this.awayCand = null
@@ -327,11 +403,10 @@ export class GazeTracker {
     }
 
     // ---- frames we cannot use --------------------------------------------------------
-    if (llr == null && frame.label !== 'closed') {
+    if (llr == null && !holds) {
       this.uncertainSince ??= t
       if (t - this.uncertainSince >= p.uncertainAfterMs) {
-        if (this.state === STATE.KEYBOARD || this.state === STATE.AWAY) this._endPeriod(t, emit, STATE.UNCERTAIN)
-        else if (this.state === STATE.SCREEN) this._set(STATE.UNCERTAIN, t)
+        this._endPeriod(this.uncertainSince, emit, STATE.UNCERTAIN)
         this._clearKeyboardCandidate()
       }
     } else {
@@ -366,15 +441,7 @@ export class GazeTracker {
     if (this.pK >= p.pEnter) {
       this.enterSince ??= t
       if (t - this.enterSince >= p.confirmDownMs) {
-        const startT = this.aboveSince ?? this.enterSince
-        const from = this.aboveFrom ?? this.state
-        if (this.state === STATE.AWAY) this._endPeriod(startT, emit, STATE.UNCERTAIN)
-        this._clearKeyboardCandidate()
-        this._set(STATE.KEYBOARD, startT)
-        this.keyboardStart = startT
-        this.belowSince = null
-        this.exitSince = null
-        emit({ type: 'peek-start', startT, confirmedAt: t, from })
+        this._confirmLook(t, emit)
         return this._out(events)
       }
     } else {
@@ -392,6 +459,28 @@ export class GazeTracker {
       }
     }
     return this._out(events)
+  }
+
+  _confirmLook(t, emit) {
+    const startT = this.aboveSince ?? this.enterSince
+    const from = this.aboveFrom ?? this.state
+    if (this.state === STATE.AWAY) this._endPeriod(startT, emit, STATE.UNCERTAIN)
+    this._clearKeyboardCandidate()
+    this._set(STATE.KEYBOARD, startT)
+    this.keyboardStart = startT
+    this.belowSince = null
+    this.exitSince = null
+    emit({ type: 'peek-start', startT, confirmedAt: t, from })
+  }
+
+  _confirmAway(t, emit) {
+    const { since, from } = this.awayCand
+    this.awayCand = null
+    if (this.state === STATE.KEYBOARD) this._endPeriod(since, emit, STATE.UNCERTAIN)
+    this._clearKeyboardCandidate()
+    this._set(STATE.AWAY, since)
+    this.awayStart = since
+    emit({ type: 'away-start', startT: since, confirmedAt: t, from })
   }
 
   _clearKeyboardCandidate() {
@@ -416,6 +505,8 @@ export class GazeTracker {
     } else if (this.state === STATE.AWAY) {
       emit({ type: 'away-end', startT: this.awayStart, endT, durationMs: Math.max(0, endT - this.awayStart) })
       this.awayStart = null
+    } else if (this.state === STATE.SCREEN && next !== STATE.SCREEN) {
+      emit({ type: 'lost', from: this.state, endT }) // nothing usable since endT: that time was not spent on the screen
     }
     this.exitSince = null
     this.belowSince = null
@@ -423,8 +514,13 @@ export class GazeTracker {
     this._set(next, endT)
   }
 
-  _closeOpenPeriods(t, emit) {
-    if (this.state === STATE.KEYBOARD || this.state === STATE.AWAY) this._endPeriod(this.lastFaceT ?? t, emit, STATE.UNAVAILABLE)
+  /** Nothing has been measured since `lastSeen`: whatever was going on ends there. */
+  _lose(lastSeen, emit) {
+    this._endPeriod(lastSeen, emit, STATE.UNAVAILABLE)
+    this._clearCandidates()
+    this.hidden = null
+    this.goodStreak = 0
+    this.pK = 0.05
   }
 
   /**
@@ -432,14 +528,16 @@ export class GazeTracker {
    * of recent scores is where "looking at the screen" now sits, as long as the user spends at
    * least ~15 % of the time on the screen. Large, keyboard-sized shifts are never absorbed, so
    * someone who peeks constantly does not teach the tracker that peeking is normal.
+   * The eyes alone get their own offset. It follows a camera that now sits elsewhere, but not a head held
+   * higher for a while, and that is how scoreFrame tells the way back to the old posture from a look down.
    */
-  _adapt(t, rawT) {
+  _adapt(t, rawT, eyesT) {
     const p = this.params
-    this.window.push({ at: t, v: rawT })
+    this.window.push({ at: t, v: rawT, eyes: eyesT })
     let drop = 0
     while (drop < this.window.length && t - this.window[drop].at > p.adaptWindowMs) drop++
     if (drop) this.window.splice(0, drop)
-    if (t - this.lastAdapt < p.adaptEveryMs || this.window.length < p.adaptMinFrames) return
+    if (t - this.lastAdapt < p.adaptEveryMs || this.window.length < p.adaptMinFrames || t - this.window[0].at < p.adaptMinMs) return
     this.lastAdapt = t
     const vals = this.window.map((x) => x.v - this.tOffset).sort((x, y) => x - y)
     const p15 = quantile(vals, 0.15)
@@ -447,6 +545,9 @@ export class GazeTracker {
     if (p15 > 0.12 && p15 < 0.55) next += 0.3 * (p15 - 0.05)
     else if (p15 < -0.3) next += 0.3 * (p15 + 0.1)
     this.tOffset = Math.max(-p.adaptMaxOffset, Math.min(p.adaptMaxOffset, next))
+    const eyes = this.window.map((x) => x.eyes).filter((x) => x != null).sort((x, y) => x - y)
+    const low = eyes.length ? quantile(eyes, 0.15) + 0.1 : 0
+    this.eyesOffset = low < -0.2 ? low : 0
   }
 
   /**
@@ -463,6 +564,7 @@ export class GazeTracker {
       this.offset[key] = vals[vals.length >> 1] - base.median
     }
     this.tOffset = 0
+    this.eyesOffset = 0
     this.window = []
     this.pK = 0.05
     return true

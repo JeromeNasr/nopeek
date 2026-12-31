@@ -318,3 +318,44 @@ Progress shows how mistakes happen once there are 20 of them, and the coach sugg
 **Records.** Code, quotes and words with punctuation or numbers now have their own personal bests. Older runs of those kinds stay among the plain ones, because their text was not saved.
 
 **Long runs.** Handling a key took about 3 ms (median, 6x slower processor) at the start, after 300 and after 900 words.
+
+## 31. Coach: slow keys, honest trends, plain advice
+
+**Slow keys.** The coach looked at mistakes only, so somebody who hits every key but searches for a few of them got no advice. Keys and letter pairs that take clearly longer are now named, with a drill. The first version of that rule named far too much, because single gaps between keys vary by about 45% and people hesitate now and then. `surelySlower` (`src/training/analysis.js`) subtracts what chance alone can do, a hesitation counts as at most three usual gaps, and a key that is slow only inside one pair is not called slow.
+
+Measured with simulated typists whose slow keys are known (40 words a run, ordinary differences between keys, 2 to 5% hesitations):
+
+| | before | now |
+|---|---|---|
+| keys wrongly called slow, per typist | 0.1-0.7 | 0.05-0.2 |
+| letter pairs wrongly called slow, per typist | 1.7-12 | 0-0.01 |
+| slow keys found (1.7 times slower) after 3 / 8 / 20 runs, of 120 | 89 / 101 / 106 | 99 / 117 / 120 |
+| slow pairs found (1.9 times slower) after 3 / 8 / 20 runs, of 120 | 32 / 80 / 108 | 9 / 42 / 93 |
+
+The last row is the price: a pair is named only after enough presses, so real ones show up later. Naming ten wrong pairs to find one sooner was the worse deal.
+
+**Trends.** "Improving" and "worsening" compared two error rates without asking whether the difference could be chance. For simulated typists who do not change at all (12% errors on a key), the coach reported one in 86, 58 and 35% of cases (after 6, 12 and 30 runs). It now does so in 10 to 11%. The price again: a real drop from 16 to 8% is called an improvement after 30 runs in 56% of cases, before in 82%.
+
+**A missing value is not zero.** Very short runs have no rhythm value. The average counted that as 0 of 100 and told people with good accuracy to work on their rhythm. Such runs are now left out.
+
+**Wording.** Advice names the keys in the title and on the button ("Drill R, B"), says what happened ("R: 14% missed over 210 presses, mostly T instead") and does not repeat the same key under a finger, a mix-up and a pair. Speed and accuracy are judged on tests if there are any, because drills are hard on purpose.
+
+These typists are a model, not people, so expect real results to be less clean.
+
+## 32. Eye tracking, checked on recordings of real people
+
+Until now the camera part was checked with a photo and with simulations. This time it ran on public recordings of a man and a woman who look down, nod, tilt and turn their heads, lift the chin, smile and frown. That turned up mistakes no simulation had shown; numbers and limits are in `docs/EYE_TRACKING.md`.
+
+* **Narrowed eyes were called a look at the keyboard**: a frown, a laugh, bright light. The lower eyelid now decides: it is pushed up by a blink or a squint, but not by a look down.
+* **A deep look was missed**, because eyes that far down look shut. Same rule, other direction.
+* **A head tilted to one side looked like a head bent down** when the camera was not straight ahead. The angle is now measured along the nose.
+* **Leaning back for a few seconds** became the new "normal", and the usual posture then counted as half a look down. The eyes, which do not move when only the head does, now settle it.
+* **Slow computers could not calibrate.** Steps lasted a fixed time, however few pictures arrived. They now last until there are enough, up to 2.5 times as long.
+* **Some people's lids move during a look**, from almost shut to half open. The filter for blinks threw those pictures away and the calibration was refused. It now recognises them.
+* **Time accounting.** Moments between two states were counted twice or not at all. Every moment now counts once, and the parts add up to the length of the run.
+
+Existing calibrations stay valid and are fitted again automatically.
+
+## 33. Progress page
+
+It showed everything at once: more than a dozen blocks, several of them empty for most people. It now opens with your speed, whether it changes, and one thing to do next. The rest is one click away: Keys, Eyes and History, each with its own address, so links and "back" work. Blocks without data say what is needed instead of showing zeros. Speed and accuracy each have their own chart with their own scale; they used to share one chart with two scales. The app now says "run" everywhere instead of switching between "run" and "session".

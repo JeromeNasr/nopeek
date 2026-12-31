@@ -4,8 +4,9 @@
 
 import { mean } from '../engine/stats.js'
 import { aggregateAnalyses, detectWeaknesses, pairNote, peekTriggers, rolloverShare, weaknessTrend } from './analysis.js'
-import { FINGERS, codeLabel, codeToChar, profileFingerOfCode } from './keyboard.js'
+import { codeLabel, codeToChar, fingerName, profileFingerOfCode } from './keyboard.js'
 import { LESSON_BY_ID, computeProgress, localizeLesson } from './lessons.js'
+import { recentRuns } from './records.js'
 
 const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`
 const RECENT = 12
@@ -19,18 +20,19 @@ const RECENT = 12
 export function buildRecommendations({ sessions, profile, attempts = [] }) {
   const recs = []
   const progress = computeProgress(attempts)
-  const recent = sessions.slice(-RECENT)
+  const recent = recentRuns(sessions, RECENT) // drills are hard on purpose: judge speed and accuracy on tests if there are any
   const analyses = sessions.map((s) => s.analysis).filter(Boolean)
   const agg = aggregateAnalyses(analyses.slice(-30))
   const weak = detectWeaknesses(agg, profile)
   const layout = profile.layout
   const label = (code) => codeLabel(layout, code)
+  const names = (list) => list.map((k) => label(k.code)).join(', ')
   const charOf = (code) => codeToChar(layout, code, false)
 
   if (sessions.length === 0) {
     recs.push({
       id: 'start', priority: 100, kind: 'lesson', title: 'Start with Lesson 1.1',
-      reason: 'No sessions recorded yet. The first lesson takes about two minutes and sets your baseline.',
+      reason: 'It takes about two minutes and shows where your fingers rest.',
       evidence: [], action: { type: 'lesson', lessonId: '1.1' },
     })
     return { recs, weak, progress, agg }
@@ -38,38 +40,57 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
 
   const acc = mean(recent.map((s) => s.accuracy).filter((v) => v != null))
   const wpm = mean(recent.map((s) => s.wpm))
-  const cons = mean(recent.map((s) => s.consistency).filter((v) => v != null))
-  const keyCons = mean(recent.map((s) => s.keyConsistency).filter((v) => v != null))
+  const known = (key) => recent.map((s) => s[key]).filter((v) => v != null)
+  const average = (key) => (known(key).length ? mean(known(key)) : null) // very short runs have no rhythm
+  const cons = average('consistency')
+  const keyCons = average('keyConsistency')
   const totalKeys = recent.reduce((s, x) => s + (x.keystrokes ?? 0), 0)
   const totalBack = recent.reduce((s, x) => s + (x.backspaces ?? 0), 0)
 
   const roll = rolloverShare(recent.map((s) => s.analysis))
 
   // 1. Weak keys
-  if (weak.enoughData && weak.keys.length) {
-    const top = weak.keys.slice(0, 4)
-    const trend = weaknessTrend(analyses, top.map((k) => k.code))
+  const missed = weak.enoughData ? weak.keys.slice(0, 4) : []
+  if (missed.length) {
+    const one = missed.length === 1
+    const instead = (k) => {
+      const c = weak.confusions.find((x) => x.expected === k.code)
+      return c ? `, mostly ${label(c.typed)} instead` : ''
+    }
     recs.push({
-      id: 'weak-keys', priority: 90, kind: 'keys',
-      title: `Drill your problem keys: ${top.map((k) => label(k.code)).join(', ')}`,
-      reason: `These keys are mistyped noticeably more than your ${pct(weak.baselineErrorRate, 1)} average.`,
-      evidence: top.map((k) => `${label(k.code)}: ${pct(k.rate, 0)} errors over ${k.n} presses (${FINGERS[k.finger]?.label ?? 'unassigned'})`),
-      trend,
-      action: { type: 'practice', label: 'Problem-key drill', spec: { kind: 'keys', chars: top.map((k) => charOf(k.code)).filter(Boolean) } },
+      id: 'weak-keys', priority: 90, kind: 'keys', subject: `Mistakes on ${names(missed)}`,
+      title: `Practise the key${one ? '' : 's'} you miss most: ${names(missed)}`,
+      reason: `You miss ${one ? 'it' : 'them'} clearly more often than your other keys. Over all keys it is ${pct(weak.baselineErrorRate, 1)}.`,
+      evidence: missed.map((k) => `${label(k.code)}: ${pct(k.rate)} missed over ${k.n} presses${instead(k)}`),
+      trend: weaknessTrend(analyses, missed.map((k) => k.code)),
+      action: { type: 'practice', label: `Drill ${names(missed)}`, spec: { kind: 'keys', chars: missed.map((k) => charOf(k.code)).filter(Boolean) } },
     })
   }
 
-  // 2. Finger-level pattern
+  // 2. A finger whose keys are weak beyond the ones named above
   if (weak.fingers.length) {
     const f = weak.fingers[0]
     const codes = Object.keys(agg.keys).filter((c) => profileFingerOfCode(profile, c) === f.finger)
+    const finger = fingerName(f.finger)
     recs.push({
-      id: 'weak-finger', priority: 85, kind: 'finger',
-      title: `Errors cluster on keys assigned to your ${FINGERS[f.finger].label.toLowerCase()}`,
-      reason: 'Mistakes on this finger\'s keys are well above your average. (We see which keys were hit, not which finger pressed them.)',
-      evidence: [`${pct(f.rate, 1)} error rate over ${f.n} presses of that finger's keys`],
+      id: 'weak-finger', priority: 85, kind: 'finger', subject: `Mistakes of your ${finger}`,
+      title: `Train your ${finger}`,
+      reason: 'The keys it should press are missed clearly more often than the rest. (Browsers see which key was pressed, not which finger did it.)',
+      evidence: [`${pct(f.rate, 1)} missed over ${f.n} presses of its keys`],
       trend: weaknessTrend(analyses, codes),
-      action: { type: 'practice', label: `${FINGERS[f.finger].label} drill`, spec: { kind: 'finger', fingerCodes: codes } },
+      action: { type: 'practice', label: `Drill your ${finger}`, spec: { kind: 'finger', fingerCodes: codes, label: `Keys of your ${finger}` } },
+    })
+  }
+
+  // 2b. Keys that are typed correctly, but take long to find
+  const slow = weak.slowKeys.filter((k) => !missed.some((x) => x.code === k.code)).slice(0, 4)
+  if (slow.length) {
+    recs.push({
+      id: 'slow-keys', priority: 74, kind: 'keys',
+      title: `Find ${slow.length === 1 ? 'this key' : 'these keys'} faster: ${names(slow)}`,
+      reason: `You usually hit ${slow.length === 1 ? 'it' : 'them'}, but only after a moment of searching.`,
+      evidence: slow.map((k) => `${label(k.code)}: ${k.ratio.toFixed(1)}× your usual time, over ${k.n} presses`),
+      action: { type: 'practice', label: `Drill ${names(slow)}`, spec: { kind: 'keys', chars: slow.map((k) => charOf(k.code)).filter(Boolean), label: 'Keys you search for' } },
     })
   }
 
@@ -79,21 +100,21 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
     recs.push({
       id: 'bigrams', priority: 75, kind: 'bigrams',
       title: `Smooth out letter pairs: ${top.map((b) => b.gram).join(', ')}`,
-      reason: 'These two-letter transitions are slower or less accurate than your typical pairs.',
+      reason: 'You type each of these letters fine, but not one after the other.',
       evidence: top.map((b) => `${b.gram}: ${pairNote(b)}`),
-      action: { type: 'practice', label: 'Bigram drill', spec: { kind: 'bigrams', grams: top.map((b) => b.gram) } },
+      action: { type: 'practice', label: 'Drill these pairs', spec: { kind: 'bigrams', grams: top.map((b) => b.gram) } },
     })
   }
 
-  // 4. Adjacent-key slips
-  const adj = weak.confusions.filter((c) => c.adjacent).slice(0, 3)
-  if (adj.length && adj[0].n >= 4) {
+  // 4. Neighbouring keys, unless the drill above already covers them
+  const adj = weak.confusions.filter((c) => c.adjacent && !missed.some((k) => k.code === c.expected)).slice(0, 3)
+  if (adj.length && adj[0].n >= 8) {
     recs.push({
       id: 'adjacent', priority: 60, kind: 'accuracy',
-      title: 'Adjacent-key slips: ' + adj.map((c) => `${label(c.expected)}→${label(c.typed)}`).join(', '),
-      reason: 'You often hit a neighbouring key instead of the intended one – usually a sign of hurrying or drifting from home position.',
-      evidence: adj.map((c) => `Intended ${label(c.expected)}, pressed ${label(c.typed)}: ${c.n}×`),
-      action: { type: 'practice', label: 'Slow accuracy drill', spec: { kind: 'keys', chars: [...new Set(adj.flatMap((c) => [charOf(c.expected), charOf(c.typed)]).filter(Boolean))] } },
+      title: `Hitting the key next door: ${adj.map((c) => `${label(c.typed)} for ${label(c.expected)}`).join(', ')}`,
+      reason: 'Usually a sign of hurrying, or of hands that have drifted off the home row.',
+      evidence: adj.map((c) => `${label(c.typed)} instead of ${label(c.expected)}: ${c.n} times`),
+      action: { type: 'practice', label: 'Drill these keys', spec: { kind: 'keys', chars: [...new Set(adj.flatMap((c) => [charOf(c.expected), charOf(c.typed)]).filter(Boolean))] } },
     })
   }
 
@@ -103,7 +124,7 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   if (swaps >= 8 && swaps / slipTotal >= 0.25) {
     recs.push({
       id: 'swaps', priority: 62, kind: 'rhythm', title: 'Letters in the wrong order',
-      reason: 'You often find both keys but press them in the wrong order. That usually means one hand gets ahead of the other; an even beat fixes it.',
+      reason: 'You find both keys, but press them in the wrong order. Usually one hand gets ahead of the other, and an even beat helps.',
       evidence: [`${swaps} of ${slipTotal} recent mistakes were two swapped letters`],
       action: { type: 'practice', label: 'Rhythm practice', spec: { kind: 'rhythm' } },
     })
@@ -113,8 +134,8 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   if (Number.isFinite(acc) && acc < 94) {
     recs.push({
       id: 'accuracy', priority: 88, kind: 'accuracy', title: 'Slow down: accuracy first',
-      reason: `Your recent accuracy is ${acc.toFixed(1)}%. Below ~95% mistakes cost more time than speed gains.`,
-      evidence: [`Average of last ${recent.length} sessions: ${acc.toFixed(1)}% accuracy at ${Math.round(wpm)} WPM`],
+      reason: `Your recent accuracy is ${acc.toFixed(1)}%. Every correction costs several key presses, so fewer mistakes will make you faster.`,
+      evidence: [`Average of your last ${recent.length} runs: ${acc.toFixed(1)}% accuracy at ${Math.round(wpm)} WPM`],
       action: { type: 'practice', label: 'Accuracy practice', spec: { kind: 'accuracy' } },
     })
   }
@@ -122,9 +143,9 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   // 6. Corrections
   if (totalKeys > 200 && totalBack / totalKeys > 0.12) {
     recs.push({
-      id: 'corrections', priority: 65, kind: 'accuracy', title: 'Reduce backspacing',
-      reason: 'A high correction rate usually means rushing. Try to notice errors as you make them and keep going.',
-      evidence: [`${pct(totalBack / totalKeys, 1)} of keystrokes were corrections`],
+      id: 'corrections', priority: 65, kind: 'accuracy', title: 'Correct less',
+      reason: 'So many corrections usually mean rushing. Go a little slower and get the letter right the first time.',
+      evidence: [`${pct(totalBack / totalKeys, 1)} of your key presses were Backspace`],
       lessonId: '4.2', action: { type: 'lesson', lessonId: '4.2' },
     })
   }
@@ -132,11 +153,11 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   // 7. Rhythm / consistency
   if (Number.isFinite(acc) && acc >= 95 && ((Number.isFinite(keyCons) && keyCons < 55) || (Number.isFinite(cons) && cons < 55))) {
     recs.push({
-      id: 'rhythm', priority: 80, kind: 'rhythm', title: 'Work on typing rhythm',
+      id: 'rhythm', priority: 80, kind: 'rhythm', title: 'Type with an even beat',
       reason: 'Your accuracy is good, but your pace is uneven. Even timing is what turns accuracy into speed.',
       evidence: [
-        Number.isFinite(keyCons) ? `Key-interval consistency ${keyCons.toFixed(0)}/100` : null,
-        Number.isFinite(cons) ? `Speed consistency ${cons.toFixed(0)}/100` : null,
+        Number.isFinite(keyCons) ? `Evenness between keys: ${keyCons.toFixed(0)} of 100` : null,
+        Number.isFinite(cons) ? `Consistency of your speed: ${cons.toFixed(0)} of 100` : null,
       ].filter(Boolean),
       action: { type: 'practice', label: 'Rhythm practice', spec: { kind: 'rhythm' } },
     })
@@ -164,7 +185,7 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   }
 
   // 9. Visual discipline
-  const tracked = recent.filter((s) => s.tracking?.status === 'measured' && s.tracking.discipline != null)
+  const tracked = sessions.slice(-RECENT).filter((s) => s.tracking?.status === 'measured' && s.tracking.discipline != null)
   if (tracked.length >= 2) {
     const disc = mean(tracked.map((s) => s.tracking.discipline))
     const peeks = mean(tracked.map((s) => s.tracking.peeksPerMin ?? 0))
@@ -172,15 +193,15 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
       recs.push({
         id: 'visual', priority: 70, kind: 'visual', title: 'Keep your eyes on the screen',
         reason: 'You still check the keyboard fairly often. Slower, easier text is the best place to practise trusting your fingers.',
-        evidence: [`${disc.toFixed(0)}% of measured time on screen over ${tracked.length} tracked sessions`, `${peeks.toFixed(1)} keyboard looks per minute`],
+        evidence: [`${disc.toFixed(0)}% of the measured time on screen over ${tracked.length} tracked runs`, `${peeks.toFixed(1)} keyboard looks per minute`],
         action: { type: 'practice', label: 'Eyes-up drill', spec: { kind: 'visual' } },
       })
     }
   } else {
     recs.push({
-      id: 'enable-tracking', priority: 30, kind: 'setup', title: 'Add eye tracking to measure visual discipline',
-      reason: 'No sessions with reliable eye tracking yet, so keyboard-looking is not measured. Calibrating takes about a minute and stays on your device.',
-      evidence: [], action: { type: 'route', to: '/setup' },
+      id: 'enable-tracking', priority: 30, kind: 'setup', title: 'Find out how often you look down',
+      reason: 'With eye tracking on, TouchType shows which keys make you look at the keyboard. Setting it up takes about a minute, and no picture leaves your device.',
+      evidence: [], action: { type: 'route', to: '/setup#eye', label: 'Set up eye tracking' },
     })
   }
 
@@ -189,10 +210,10 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
   if (triggers.length) {
     recs.push({
       id: 'peek-keys', priority: 86, kind: 'keys',
-      title: `Keys you look down for: ${triggers.map((k) => label(k.code)).join(', ')}`,
-      reason: 'Your eyes drop to the keyboard far more often around these keys than their frequency explains. Drilling them by feel is the quickest way to stop peeking.',
-      evidence: triggers.map((k) => `${label(k.code)}: ${k.looks} looks over ${k.presses} presses (${k.lift.toFixed(1)}× more than expected)`),
-      action: { type: 'practice', label: 'No-look key drill', spec: { kind: 'keys', chars: triggers.map((k) => charOf(k.code)).filter(Boolean), label: 'Keys you look for' } },
+      title: `Learn by feel what you look down for: ${names(triggers)}`,
+      reason: `Your eyes drop to the keyboard around ${triggers.length === 1 ? 'this key' : 'these keys'} far more often than around others.`,
+      evidence: triggers.map((k) => `${label(k.code)}: ${k.looks} looks over ${k.presses} presses, ${k.lift.toFixed(1)}× its share`),
+      action: { type: 'practice', label: `Drill ${names(triggers)}`, spec: { kind: 'keys', chars: triggers.map((k) => charOf(k.code)).filter(Boolean), label: 'Keys you look for' } },
     })
   }
 

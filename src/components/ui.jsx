@@ -166,6 +166,24 @@ export function Seg({ options, value, onChange, label, format = (v) => v, wrap =
   )
 }
 
+/** The views of one page, looking like Seg. They are links: each view has its own address, so Back and bookmarks work. */
+export function ViewLinks({ views, current, label, to }) {
+  return (
+    <nav aria-label={label} className="max-w-full">
+      <ul className="inline-flex max-w-full items-center overflow-x-auto rounded-full bg-zinc-900 p-0.5 [scrollbar-width:none]">
+        {views.map((v) => (
+          <li key={v.id}>
+            <Link to={to(v.id)} aria-current={v.id === current ? 'page' : undefined}
+              className={cx('block whitespace-nowrap rounded-full px-3.5 py-1 text-sm', v.id === current ? 'bg-zinc-800 text-emerald-400' : 'text-zinc-400 hover:text-zinc-100')}>
+              {v.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
 export function Toggle({ label, checked, onChange, hint }) {
   return (
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} title={hint}
@@ -186,7 +204,7 @@ export class ErrorBoundary extends Component {
       return (
         <div className="mx-auto max-w-xl px-6 py-20">
           <h1 className="text-xl font-semibold text-white">This page did not download</h1>
-          <p className="mt-2 text-zinc-400">Check your internet connection, then load it again. Your saved sessions are safe.</p>
+          <p className="mt-2 text-zinc-400">Check your internet connection, then load it again. Your saved runs are safe.</p>
           <Button className="mt-6" onClick={() => window.location.reload()}>Load again</Button>
         </div>
       )
@@ -194,7 +212,7 @@ export class ErrorBoundary extends Component {
     return (
       <div className="mx-auto max-w-xl px-6 py-20">
         <h1 className="text-xl font-semibold text-white">Something went wrong</h1>
-        <p className="mt-2 text-zinc-400">This page hit an unexpected error. Your saved sessions are safe.</p>
+        <p className="mt-2 text-zinc-400">This page hit an unexpected error. Your saved runs are safe.</p>
         <pre className="mt-4 overflow-auto rounded-lg bg-zinc-900 p-3 text-xs text-zinc-500">{String(this.state.error?.message ?? this.state.error)}</pre>
         <Button className="mt-6" onClick={() => this.setState({ error: null })}>Try again</Button>
       </div>

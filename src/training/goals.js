@@ -5,7 +5,7 @@ import { mean } from '../engine/stats.js'
 export const GOAL_TYPES = {
   wpm: { label: 'Speed', unit: 'WPM', desc: (g) => `Reach ${g.target} WPM at ${g.minAccuracy ?? 95}%+ accuracy` },
   accuracy: { label: 'Accuracy', unit: '%', desc: (g) => `Average ${g.target}% accuracy over your last 5 runs` },
-  discipline: { label: 'Visual discipline', unit: '%', desc: (g) => `Keep eyes off the keyboard ${g.target}% of tracked time (last 5 tracked runs)` },
+  discipline: { label: 'Eyes on the screen', unit: '%', desc: (g) => `Keep eyes off the keyboard ${g.target}% of tracked time (last 5 tracked runs)` },
   streak: { label: 'Consistency', unit: 'days', desc: (g) => `Practise ${g.target} days in a row` },
   lessons: { label: 'Curriculum', unit: 'lessons', desc: (g) => `Pass ${g.target} lessons` },
 }
