@@ -31,7 +31,7 @@ export function buildRecommendations({ sessions, profile, attempts = [] }) {
 
   if (sessions.length === 0) {
     recs.push({
-      id: 'start', priority: 100, kind: 'lesson', title: 'Start with Lesson 1.1',
+      id: 'start', priority: 100, kind: 'lesson', title: 'Lesson 1.1: Home position',
       reason: 'It takes about two minutes and shows where your fingers rest.',
       evidence: [], action: { type: 'lesson', lessonId: '1.1' },
     })

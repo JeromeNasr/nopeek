@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LanguageHint, LanguagePicker, WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
-import { Button, Seg, Toggle } from '../components/ui.jsx'
+import { Button, Chevron, Seg, Toggle } from '../components/ui.jsx'
 import { readJSON, writeJSON } from '../data/localStore.js'
 import { useTraining } from '../data/trainingContext.js'
 import { TIME_OPTIONS, WORD_OPTIONS, buildTestRun, parseCustomText } from '../engine/textSources.js'
@@ -130,7 +130,7 @@ export default function Test() {
           <button type="button" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}
             className={cx('btn btn-flat flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm', showOptions || nonDefault ? 'bg-zinc-900 text-emerald-400' : 'text-zinc-500 hover:text-zinc-100')}>
             options
-            <svg viewBox="0 0 24 24" className={cx('h-3.5 w-3.5 transition-transform', showOptions && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            <Chevron className={showOptions && 'rotate-180'} />
           </button>
         </div>
         {showOptions && (

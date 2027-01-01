@@ -287,31 +287,36 @@ export function evaluateRun(lesson, result) {
   return { passed: checks.every((c) => c.ok), checks }
 }
 
+const UNTRIED = { attempts: 0, passed: false, bestWpm: 0, bestAccuracy: 0, lastAt: null }
+
 /**
  * Progress from stored attempts: [{ lessonId, passed, wpm, accuracy, at }].
- * A lesson is "unlocked" when the previous lesson is passed; a stage opens when
- * the previous stage has no unpassed lessons. Locked lessons can still be
- * attempted as a test-out (passing one passes it, and counts as proof).
+ * Every lesson can be taken at any time. Passing one shows that what comes before it is known already,
+ * so the path goes on after the furthest lesson passed.
  */
 export function computeProgress(attempts) {
-  const byLesson = {}
+  const seen = {}
   for (const a of attempts) {
-    const e = (byLesson[a.lessonId] ??= { attempts: 0, passed: false, bestWpm: 0, bestAccuracy: 0, lastAt: null })
+    const e = (seen[a.lessonId] ??= { ...UNTRIED })
     e.attempts++
     if (a.passed) e.passed = true
     e.bestWpm = Math.max(e.bestWpm, a.wpm ?? 0)
     e.bestAccuracy = Math.max(e.bestAccuracy, a.accuracy ?? 0)
     e.lastAt = !e.lastAt || a.at > e.lastAt ? a.at : e.lastAt
   }
-  let prevPassed = true
-  let next = null
-  const lessons = LESSONS.map((l) => {
-    const e = byLesson[l.id] ?? { attempts: 0, passed: false, bestWpm: 0, bestAccuracy: 0, lastAt: null }
-    const unlocked = prevPassed || e.attempts > 0
-    if (!e.passed && next == null && unlocked) next = l.id
-    prevPassed = prevPassed && e.passed
-    return { id: l.id, ...e, unlocked: unlocked || e.passed }
-  })
-  const passedCount = lessons.filter((l) => l.passed).length
-  return { lessons, passedCount, total: LESSONS.length, nextLessonId: next, byLesson: Object.fromEntries(lessons.map((l) => [l.id, l])) }
+  const lessons = LESSONS.map((l) => ({ id: l.id, ...(seen[l.id] ?? UNTRIED) }))
+  const furthest = lessons.findLastIndex((l) => l.passed)
+  const next = lessons[furthest + 1] ?? lessons.findLast((l) => !l.passed)
+  return {
+    lessons,
+    passedCount: lessons.filter((l) => l.passed).length,
+    total: LESSONS.length,
+    nextLessonId: next?.id ?? null,
+    byLesson: Object.fromEntries(lessons.map((l) => [l.id, l])),
+  }
+}
+
+/** The physical keys covered by the lessons passed so far. Lessons about whole texts use every letter. */
+export function keysLearned(progress) {
+  return [...new Set(LESSONS.filter((l) => progress.byLesson[l.id]?.passed).flatMap((l) => l.keys ?? allLetters))]
 }

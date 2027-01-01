@@ -3,7 +3,7 @@ import {
   LAYOUT_IDS, LAYOUTS, charToKey, codeToChar, fingerForChar, fingerOfCode, profileFingerForChar,
   normalizeProfile, scoreLayouts, suggestLayout, layoutFromLayoutMap, FINGER_OF_CODE, HOME_CODES, codeLabel,
 } from '../src/training/keyboard.js'
-import { localizeLesson, LESSONS, STAGES, computeProgress, evaluateRun, LESSON_BY_ID } from '../src/training/lessons.js'
+import { localizeLesson, LESSONS, STAGES, computeProgress, evaluateRun, keysLearned, LESSON_BY_ID } from '../src/training/lessons.js'
 import { generateLessonWords, generatePracticeWords, charsForCodes } from '../src/training/generator.js'
 import { aggregateAnalyses, analyzeKeystrokes, areAdjacent, chanceOf, detectWeaknesses, weaknessTrend, wilsonLower } from '../src/training/analysis.js'
 import { buildRecommendations } from '../src/training/recommender.js'
@@ -116,10 +116,9 @@ describe('curriculum', () => {
     expect(evaluateRun(corr, { accuracy: 98, wpm: 40, correctKeys: 100, incorrectKeys: 0, backspaces: 20 }).passed).toBe(false)
   })
 
-  it('unlocks sequentially and recommends the first unpassed lesson', () => {
+  it('goes on with the next lesson only once one is passed', () => {
     let p = computeProgress([])
     expect(p.nextLessonId).toBe('1.1')
-    expect(p.byLesson['1.2'].unlocked).toBe(false)
     p = computeProgress([{ lessonId: '1.1', passed: false, wpm: 3, accuracy: 70, at: 1 }])
     expect(p.nextLessonId).toBe('1.1') // an attempt alone does not progress
     p = computeProgress([
@@ -128,14 +127,26 @@ describe('curriculum', () => {
     ])
     expect(p.nextLessonId).toBe('1.2')
     expect(p.byLesson['1.1']).toMatchObject({ attempts: 2, passed: true, bestWpm: 12, bestAccuracy: 95 })
-    expect(p.byLesson['1.2'].unlocked).toBe(true)
-    expect(p.byLesson['2.1'].unlocked).toBe(false)
   })
 
-  it('a locked lesson passed as a test-out counts as passed', () => {
-    const p = computeProgress([{ lessonId: '3.3', passed: true, wpm: 40, accuracy: 98, at: 5 }])
+  it('whoever passes a later lesson goes on from there, not back to the home row', () => {
+    const passed = (...ids) => ids.map((lessonId, i) => ({ lessonId, passed: true, wpm: 40, accuracy: 98, at: i + 1 }))
+    const p = computeProgress(passed('3.3'))
     expect(p.byLesson['3.3'].passed).toBe(true)
-    expect(p.nextLessonId).toBe('1.1')
+    expect(p).toMatchObject({ nextLessonId: '3.4', passedCount: 1 })
+    // after the last lesson come the ones that were skipped, the most advanced first
+    expect(computeProgress(passed('3.3', '6.4')).nextLessonId).toBe('6.3')
+    expect(computeProgress(passed(...LESSONS.map((l) => l.id)))).toMatchObject({ nextLessonId: null, passedCount: LESSONS.length })
+  })
+
+  it('knows which keys the passed lessons cover', () => {
+    const learned = (...ids) => keysLearned(computeProgress(ids.map((lessonId) => ({ lessonId, passed: true, wpm: 40, accuracy: 98, at: 1 }))))
+    expect(learned()).toEqual([])
+    expect(learned('1.1')).toHaveLength(8)
+    expect(learned('2.2')).toEqual(expect.arrayContaining(['KeyA', 'KeyG', 'KeyE', 'KeyI']))
+    expect(learned('2.2')).not.toContain('KeyR')
+    expect(learned('5.1').filter((c) => c.startsWith('Key'))).toHaveLength(26)
+    expect(keysLearned(computeProgress([{ lessonId: '1.1', passed: false, wpm: 3, accuracy: 70, at: 1 }]))).toEqual([])
   })
 })
 

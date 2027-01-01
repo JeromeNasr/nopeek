@@ -359,3 +359,13 @@ Existing calibrations stay valid and are fitted again automatically.
 ## 33. Progress page
 
 It showed everything at once: more than a dozen blocks, several of them empty for most people. It now opens with your speed, whether it changes, and one thing to do next. The rest is one click away: Keys, Eyes and History, each with its own address, so links and "back" work. Blocks without data say what is needed instead of showing zeros. Speed and accuracy each have their own chart with their own scale; they used to share one chart with two scales. The app now says "run" everywhere instead of switching between "run" and "session".
+
+## 35. Learn, Practice, Coach: one next step
+
+**Learn** showed 27 lesson cards at once and "Continue: lesson 1.1" to people who had not started. It now opens with the next lesson beside a small keyboard: new keys are filled, keys you have learned are tinted, so the keyboard fills up as you go. Below it the six stages are a plain list with only the current one open.
+
+**The path goes on from the furthest lesson you passed.** Any lesson could be taken early, but after passing 3.3 the app still sent you to 1.1. Lessons you skipped stay open and can be taken at any time.
+
+**Coach** gave six cards the same weight, each with its own bright button. The first one is now the one to start with; the others follow as a list. **Practice** has no empty area any more when there is nothing personal to show yet.
+
+**Scores checked a second time.** `tests/scores.test.js` types 1,000 random runs with mistakes, corrections, extra letters and accents, and works out speed, raw speed and accuracy from nothing but the keys pressed, without the engine's own records. All three match to the hundredth.

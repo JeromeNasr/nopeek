@@ -2,7 +2,7 @@
 //
 // Owns the camera, the gaze state machine and the per-session tally. React reads
 // it through useSyncExternalStore (see useEye.js); snapshots are throttled so the
-// 20 fps frame loop does not trigger 20 renders per second.
+// camera pictures do not trigger 15 renders per second.
 
 import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
 import { onOtherTab } from '../data/otherTabs.js'
@@ -277,8 +277,8 @@ class EyeSession {
     if (this._starting) return this._starting
     this.runtime = { ...this.runtime, phase: 'starting', error: null }
     this._emit()
-    // light mode: about 12 camera frames a second instead of 24, which halves the CPU cost
-    this.tracker = new FaceTracker({ targetFps: isLite() ? 12 : 24 })
+    // 15 pictures a second find as many looks as 24 (docs/EYE_TRACKING.md); light mode uses 10 and a third less CPU
+    this.tracker = new FaceTracker({ targetFps: isLite() ? 10 : 15 })
     const tracker = this.tracker
     tracker.onFrame((f) => this._onFrame(f))
     tracker.onError((e) => {

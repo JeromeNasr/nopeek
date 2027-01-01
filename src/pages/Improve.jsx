@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Spinner } from '../components/ui.jsx'
+import { Badge, Button, Card, Notice, PageHeader, ProgressBar, Spinner } from '../components/ui.jsx'
 import { onOtherTab } from '../data/otherTabs.js'
 import { readGoals, saveGoals } from '../data/repo.js'
 import { useTraining } from '../data/trainingContext.js'
@@ -19,8 +19,8 @@ function Goals() {
   return (
     <section aria-labelledby="goals-h" className="mt-10">
       <h2 id="goals-h" className="text-lg font-semibold text-white">Goals</h2>
-      <p className="mb-4 mt-1 text-sm text-zinc-400">A target to work towards, checked against the runs you really typed.</p>
-      {goals.length === 0 ? <EmptyState title="No goals yet">Pick one below to give your practice a measurable target.</EmptyState> : (
+      <p className="mb-4 mt-1 text-sm text-zinc-400">A target to work towards, checked against the runs you really typed.{goals.length === 0 && ' Pick one:'}</p>
+      {goals.length > 0 && (
         <ul className="space-y-3">
           {goals.map((g, i) => {
             const ev = evaluateGoal(g, { sessions, passedLessons: progress.passedCount })
@@ -52,40 +52,64 @@ function Goals() {
   )
 }
 
+/** The figures behind a recommendation. */
+function Evidence({ of: { evidence, trend } }) {
+  return (
+    <>
+      {evidence?.length > 0 && <ul className="mt-2 space-y-0.5 text-sm text-zinc-500">{evidence.map((e) => <li key={e}>{e}</li>)}</ul>}
+      {trend && (
+        <p className="mt-2 text-sm">
+          <Badge tone={trend.status === 'improving' ? 'good' : trend.status === 'worsening' ? 'warn' : 'neutral'}>{TREND[trend.status]}</Badge>
+          <span className="ml-2 text-zinc-500">missed {Math.round(trend.older * 100)}% in your older runs, {Math.round(trend.recent * 100)}% in the newer ones</span>
+        </p>
+      )}
+    </>
+  )
+}
+
 export default function Improve() {
   const { rec, loading, sessions } = useTraining()
   if (loading) return <div className="mx-auto max-w-5xl px-6 py-10"><Spinner /></div>
+  const [first, ...others] = rec.recs
+  const firstLink = first && adviceLink(first.action)
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
       <PageHeader title="Coach" subtitle="What to work on next, ranked by how strongly your own data supports it." />
 
-      <h2 className="mb-3 text-lg font-semibold text-white">Recommended for you</h2>
-      <ol className="space-y-3">
-        {rec.recs.map((r, i) => {
-          const link = adviceLink(r.action)
-          return (
-            <li key={r.id}>
-              <Card>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium  text-zinc-500">#{i + 1}</p>
+      {first && (
+        <Card className="p-6">
+          <p className="text-sm text-zinc-500">Start with this</p>
+          <div className="mt-1 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+            <div className="min-w-0 flex-1 basis-80">
+              <h2 className="text-2xl font-medium text-white">{first.title}</h2>
+              <p className="mt-2 text-zinc-400">{first.reason}</p>
+              <Evidence of={first} />
+            </div>
+            {firstLink && <Button to={firstLink.to}>{firstLink.label}</Button>}
+          </div>
+        </Card>
+      )}
+
+      {others.length > 0 && (
+        <>
+          <h2 className="mb-3 mt-10 text-lg font-semibold text-white">After that</h2>
+          <ol className="divide-y divide-zinc-800 border-y border-zinc-800">
+            {others.map((r) => {
+              const link = adviceLink(r.action)
+              return (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-10 gap-y-3 py-5">
+                  <div className="min-w-0 flex-1 basis-80">
                     <h3 className="font-medium text-white">{r.title}</h3>
                     <p className="mt-1 text-sm text-zinc-400">{r.reason}</p>
-                    {r.evidence?.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-zinc-500">{r.evidence.map((e) => <li key={e}>{e}</li>)}</ul>}
-                    {r.trend && (
-                      <p className="mt-2 text-sm">
-                        <Badge tone={r.trend.status === 'improving' ? 'good' : r.trend.status === 'worsening' ? 'warn' : 'neutral'}>{TREND[r.trend.status]}</Badge>
-                        <span className="ml-2 text-zinc-500">missed {Math.round(r.trend.older * 100)}% in your older runs, {Math.round(r.trend.recent * 100)}% in the newer ones</span>
-                      </p>
-                    )}
+                    <Evidence of={r} />
                   </div>
-                  {link && <Button to={link.to} size="sm">{link.label}</Button>}
-                </div>
-              </Card>
-            </li>
-          )
-        })}
-      </ol>
+                  {link && <Button variant="secondary" size="sm" to={link.to}>{link.label}</Button>}
+                </li>
+              )
+            })}
+          </ol>
+        </>
+      )}
 
       {sessions.length > 0 && !rec.weak?.enoughData && (
         <Notice className="mt-4" title="Weakness detection is still warming up">Per-key, finger and letter-pair analysis needs about 150 recorded key presses. Until then recommendations rely on overall accuracy, rhythm and eye data.</Notice>
@@ -93,8 +117,8 @@ export default function Improve() {
 
       <Goals />
 
-      <details className="mt-10 rounded-lg border border-zinc-800 p-4 text-sm text-zinc-400">
-        <summary className="cursor-pointer font-medium text-zinc-200">How recommendations are made</summary>
+      <details className="mt-10 text-sm text-zinc-400">
+        <summary className="cursor-pointer text-zinc-500 hover:text-zinc-300">How recommendations are made</summary>
         <ul className="mt-3 list-disc space-y-1.5 pl-5">
           <li>A key is flagged only if its error rate – after allowing for small samples – is clearly above <em>your own</em> average, with at least 10 presses.</li>
           <li>Slow keys and letter pairs are compared with your own median timing, so a slow typist is not flagged for being slow overall.</li>

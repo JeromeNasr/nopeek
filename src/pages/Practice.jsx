@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
-import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../components/ui.jsx'
+import { Badge, Button, Card, PageHeader, Spinner } from '../components/ui.jsx'
 import { useTraining } from '../data/trainingContext.js'
 import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { generatePracticeWords } from '../training/generator.js'
@@ -17,7 +17,7 @@ const GENERIC = [
   { kind: 'numbers', title: 'Numbers', desc: 'Digits mixed into text.' },
   { kind: 'punctuation', title: 'Punctuation', desc: 'Commas, stops, quotes and brackets.' },
   { kind: 'shift', title: 'Capitals', desc: 'Shift with the opposite pinky.' },
-  { kind: 'visual', title: 'Eyes up', desc: 'Familiar words – the only challenge is keeping your eyes on the screen.' },
+  { kind: 'visual', title: 'Eyes up', desc: 'Familiar words. The only challenge is keeping your eyes on the screen.', wide: true },
 ]
 
 function Runner({ spec }) {
@@ -81,11 +81,11 @@ export default function Practice() {
         {personalised.length > top.length && <Link className="text-sm text-zinc-400 underline hover:text-zinc-200" to="/improve">{personalised.length - top.length} more from your coach</Link>}
       </div>
       {personalised.length === 0 ? (
-        <EmptyState title={sessions.length ? 'No clear weakness found yet' : 'Nothing personalised yet'}>
+        <p className="text-sm text-zinc-400">
           {sessions.length
             ? 'Your recent runs show no clear weakness. Drills made for you appear here as soon as there is one.'
             : 'After a few runs, drills made from your own mistakes appear here.'}
-        </EmptyState>
+        </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {top.map((r) => (
@@ -106,10 +106,10 @@ export default function Practice() {
       )}
 
       <h2 className="mb-3 mt-10 text-lg font-semibold text-white">Focus drills</h2>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {GENERIC.map((g) => (
-          <li key={g.kind}>
-            <button type="button" onClick={() => start({ kind: g.kind })} className="card card-hover h-full w-full p-4 text-left">
+          <li key={g.kind} className={g.wide && 'sm:col-span-2'}>
+            <button type="button" onClick={() => start({ kind: g.kind })} className="card card-hover flex h-full w-full flex-col p-4 text-left">
               <p className="font-medium text-white">{g.title}</p>
               <p className="mt-1 text-sm text-zinc-500">{g.desc}</p>
             </button>

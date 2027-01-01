@@ -41,7 +41,7 @@ function KeyboardView({ profile, highlight = null, target = null, showFingers = 
   const home = new Set(HOME_ROW_CODES)
 
   const renderKey = (k, i) => {
-    if (k.spacer) return <div key={`s${i}`} style={{ width: `calc(var(--u) * ${k.spacer} + 0.2rem * ${Math.max(0, k.spacer - 1)})` }} />
+    if (k.spacer) return <div key={`s${i}`} style={{ width: `calc(var(--u) * ${k.spacer} + var(--g) * ${Math.max(0, k.spacer - 1)})` }} />
     const w = k.w ?? 1
     const finger = profileFingerOfCode(profile, k.code)
     const label = k.label ?? codeLabel(profile.layout, k.code)
@@ -60,7 +60,7 @@ function KeyboardView({ profile, highlight = null, target = null, showFingers = 
         onClick={Tag === 'button' ? () => onKeyClick(k.code) : undefined}
         className={['kb-key', dim ? 'dim' : '', isTarget ? 'target' : '', pressed === k.code ? 'pressed' : '', Tag === 'button' ? 'cursor-pointer hover:brightness-125' : ''].join(' ')}
         style={{
-          width: `calc(var(--u) * ${w} + 0.2rem * ${Math.max(0, w - 1)})`,
+          width: `calc(var(--u) * ${w} + var(--g) * ${Math.max(0, w - 1)})`,
           background: heat ? (h == null ? undefined : `color-mix(in oklab, var(--bad) ${Math.round(h * 90)}%, var(--n-700))`) : color && !dim ? `${color}26` : undefined,
           color: h != null && h > 0.55 ? 'var(--n-50)' : undefined,
           borderColor: color && !dim ? `${color}66` : undefined,
@@ -95,7 +95,7 @@ function KeyboardView({ profile, highlight = null, target = null, showFingers = 
           {[['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3']].map((r) => (
             <div className="kb-row" key={r.join('')}>{r.map((d) => <div key={d} className="kb-key" style={{ width: 'var(--u)' }}>{d}</div>)}</div>
           ))}
-          <div className="kb-row"><div className="kb-key" style={{ width: 'calc(var(--u) * 2 + 0.2rem)' }}>0</div><div className="kb-key" style={{ width: 'var(--u)' }}>.</div></div>
+          <div className="kb-row"><div className="kb-key" style={{ width: 'calc(var(--u) * 2 + var(--g))' }}>0</div><div className="kb-key" style={{ width: 'var(--u)' }}>.</div></div>
         </div>
       )}
     </div>

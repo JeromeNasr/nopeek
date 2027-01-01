@@ -3,80 +3,97 @@ import { Link, useParams } from 'react-router-dom'
 import Keyboard, { FingerLegend } from '../components/Keyboard.jsx'
 import { WordsStatus } from '../components/Language.jsx'
 import SessionRunner from '../components/SessionRunner.jsx'
-import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Spinner } from '../components/ui.jsx'
+import { Button, Card, Chevron, EmptyState, Notice, PageHeader, ProgressBar, Spinner } from '../components/ui.jsx'
 import { cx } from '../lib/cx.js'
 import { useTraining } from '../data/trainingContext.js'
 import { usePracticeWords } from '../lib/usePracticeWords.js'
 import { generateLessonWords } from '../training/generator.js'
-import { LESSON_BY_ID, STAGES, lessonsOfStage, localizeLesson } from '../training/lessons.js'
+import { LESSON_BY_ID, STAGES, keysLearned, lessonsOfStage, localizeLesson } from '../training/lessons.js'
 import { FINGERS, FINGER_ORDER, FINGER_OF_CODE, FORM_FACTORS, HOME_CODES, LAYOUTS, codeLabel, profileFingerOfCode } from '../training/keyboard.js'
+
+const target = (l) => `${l.pass.minWpm} WPM at ${l.pass.minAccuracy}%`
+
+/** What to do next, next to a keyboard that fills up with the keys learned so far. */
+function NextLesson({ lesson, learned, profile, first }) {
+  const keys = lesson.focus ?? []
+  return (
+    <Card className="mb-12 grid items-center gap-x-10 gap-y-8 p-6 md:grid-cols-2">
+      <div>
+        <p className="text-sm text-zinc-500">{first ? 'Start here' : 'Next lesson'}</p>
+        <h2 className="mt-1 text-2xl font-medium text-white">{lesson.title}</h2>
+        <p className="mt-2 text-zinc-400">{lesson.summary}</p>
+        <p className="mt-2 text-sm text-zinc-500">To pass: {target(lesson)} accuracy</p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button to={`/learn/${lesson.id}`}>Start lesson {lesson.id}</Button>
+          <Button variant="ghost" to="/learn/fingers">Finger map</Button>
+        </div>
+      </div>
+      <div className="min-w-0">
+        <div className="kb-fit" aria-hidden="true"><Keyboard compact profile={profile} highlight={[...learned, ...keys]} target={keys} /></div>
+        <p className="mt-3 text-xs text-zinc-500">
+          {keys.length > 0 && 'Filled keys are new in this lesson. '}
+          {learned.length > 0 && 'Tinted keys are the ones you have learned. '}
+          {!profile.setupComplete && <>This is {LAYOUTS[profile.layout].label}. <Link className="underline hover:text-zinc-300" to="/setup#keyboard">Not your keyboard?</Link></>}
+        </p>
+      </div>
+    </Card>
+  )
+}
+
+function LessonRow({ lesson, state, isNext }) {
+  return (
+    <Link to={`/learn/${lesson.id}`} className="-mx-3 flex items-baseline gap-3 rounded-lg px-3 py-2 hover:bg-zinc-900">
+      <span className="w-7 shrink-0 text-sm tabular-nums text-zinc-500">{lesson.id}</span>
+      <span className="min-w-0 flex-1">
+        <span className="text-zinc-100">{lesson.title}</span>{isNext && <span className="ml-2 text-sm text-emerald-400">Next</span>}
+        <span className="block text-sm text-zinc-500">{lesson.summary}</span>
+      </span>
+      <span className="shrink-0 text-right text-sm text-zinc-500">
+        {state.passed ? <span className="text-emerald-400">✓ Passed</span> : target(lesson)}
+        {state.attempts > 0 && <span className="block text-xs text-zinc-500">best {Math.round(state.bestWpm)} WPM</span>}
+      </span>
+    </Link>
+  )
+}
 
 export default function Learn() {
   const { progress, loading, profile, followLayout } = useTraining()
   useEffect(() => { followLayout() }, [followLayout])
+  const learned = useMemo(() => keysLearned(progress), [progress])
   if (loading) return <div className="mx-auto max-w-5xl px-6 py-10"><Spinner label="Loading your progress…" /></div>
-  const pct = Math.round((progress.passedCount / progress.total) * 100)
+  const next = progress.nextLessonId ? localizeLesson(LESSON_BY_ID[progress.nextLessonId], profile.layout) : null
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
-      <PageHeader title="Learn" subtitle="A structured path from your first home-row keys to real-world typing. You advance by hitting measured accuracy and speed targets, not by finishing lessons.">
-        {progress.nextLessonId && <Button to={`/learn/${progress.nextLessonId}`}>Continue: lesson {progress.nextLessonId}</Button>}
-      </PageHeader>
+      <PageHeader title="Learn" subtitle="From the home row to real-world typing. You move on by reaching a target for speed and accuracy, not by finishing a lesson." />
 
-      <Card className="mb-8">
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-zinc-300">{progress.passedCount} of {progress.total} lessons passed</span>
-          <span className="tabular-nums text-zinc-500">{pct}%</span>
-        </div>
-        <div className="mt-2"><ProgressBar value={progress.passedCount} max={progress.total} label="Curriculum progress" /></div>
-        {!profile.setupComplete && (
-          <p className="mt-3 text-sm text-zinc-400">Lessons are set for {LAYOUTS[profile.layout].label}. <Link className="text-emerald-400 underline" to="/setup#keyboard">Not your keyboard?</Link></p>
-        )}
-      </Card>
+      {next
+        ? <NextLesson lesson={next} learned={learned} profile={profile} first={progress.passedCount === 0} />
+        : <Notice tone="good" className="mb-12" title="You have passed every lesson.">Keep going with drills made from your own mistakes on the <Link className="underline" to="/practice">Practice</Link> page.</Notice>}
 
-      <Link to="/learn/fingers" className="card card-hover mb-8 flex items-center justify-between p-5">
-        <div>
-          <p className="font-medium text-white">Finger map &amp; hand position</p>
-          <p className="mt-1 text-sm text-zinc-400">Which finger owns every key, where to rest your hands, and finger-specific drills.</p>
-        </div>
-        <span aria-hidden="true" className="text-zinc-500">→</span>
-      </Link>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold text-white">All lessons</h2>
+        <span className="text-sm tabular-nums text-zinc-500">{progress.passedCount} of {progress.total} passed</span>
+      </div>
+      <ProgressBar value={progress.passedCount} max={progress.total} label="Lessons passed" />
+      <p className="mt-3 text-sm text-zinc-400">Know some of this already? Take any later lesson. Once you pass it, the path goes on from there.</p>
 
-      <div className="space-y-8">
+      <div className="mt-6 divide-y divide-zinc-800 border-y border-zinc-800">
         {STAGES.map((stage) => {
           const lessons = lessonsOfStage(stage.id).map((l) => localizeLesson(l, profile.layout))
-          const done = lessons.filter((l) => progress.byLesson[l.id]?.passed).length
+          const done = lessons.filter((l) => progress.byLesson[l.id].passed).length
           return (
-            <section key={stage.id} aria-labelledby={`stage-${stage.id}`}>
-              <div className="mb-3 flex items-baseline justify-between gap-3">
-                <h2 id={`stage-${stage.id}`} className="text-lg font-semibold text-white">Stage {stage.id} · {stage.title}</h2>
-                <span className="text-xs text-zinc-500">{done}/{lessons.length}</span>
-              </div>
-              <p className="mb-3 text-sm text-zinc-500">{stage.blurb}</p>
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {lessons.map((l) => {
-                  const p = progress.byLesson[l.id]
-                  const isNext = progress.nextLessonId === l.id
-                  return (
-                    <li key={l.id}>
-                      <Link
-                        to={`/learn/${l.id}`}
-                        className={cx('card-hover flex h-full items-start justify-between gap-3 rounded-lg border p-4',
-                          isNext ? 'border-emerald-500/50 bg-emerald-500/[0.06]' : 'border-zinc-800 bg-zinc-900', !p.unlocked && 'border-dashed')}
-                      >
-                        <div>
-                          <p className="text-sm font-medium text-zinc-100"><span className="text-zinc-500">{l.id}</span> {l.title}</p>
-                          <p className="mt-1 text-xs text-zinc-500">{l.summary}</p>
-                          <p className="mt-2 text-xs text-zinc-500">Target {l.pass.minAccuracy}% · {l.pass.minWpm} WPM{p.attempts ? ` · best ${Math.round(p.bestWpm)} WPM / ${Math.round(p.bestAccuracy)}%` : ''}</p>
-                        </div>
-                        <div className="shrink-0">
-                          {p.passed ? <Badge tone="good">Passed</Badge> : isNext ? <Badge tone="info">Next</Badge> : !p.unlocked ? <Badge>Test out</Badge> : <Badge>Open</Badge>}
-                        </div>
-                      </Link>
-                    </li>
-                  )
-                })}
+            <details key={stage.id} open={stage.id === (next?.stage ?? 1)} className="group">
+              <summary className="grid cursor-pointer list-none grid-cols-[1.75rem_1fr_auto_auto] items-baseline gap-x-3 py-4 [&::-webkit-details-marker]:hidden">
+                <span className="font-serif text-lg text-zinc-500">{stage.id}</span>
+                <h3 className="font-medium text-white">{stage.title}</h3>
+                <span className={cx('text-sm tabular-nums', done === lessons.length ? 'text-emerald-400' : 'text-zinc-500')}>{done}/{lessons.length}</span>
+                <Chevron className="self-center text-zinc-500 group-open:rotate-180" />
+                <span className="col-start-2 text-sm text-zinc-500">{stage.blurb}</span>
+              </summary>
+              <ul className="pb-5 sm:pl-10">
+                {lessons.map((l) => <li key={l.id}><LessonRow lesson={l} state={progress.byLesson[l.id]} isNext={l.id === next?.id} /></li>)}
               </ul>
-            </section>
+            </details>
           )
         })}
       </div>

@@ -97,10 +97,9 @@ export function EyeSummary({ tracking, history = [] }) {
   const advice = lostTimeAdvice(t)
   const tip = advice && <p className="mt-3 rounded-lg bg-zinc-800 px-3 py-2 text-sm text-zinc-300"><strong className="font-medium text-zinc-100">About {Math.round(advice.share * 100)}% of the run was hard to read.</strong> {advice.text}</p>
   const rows = (
-    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
+    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
       <div><dt className="text-zinc-500">Looked at keyboard</dt><dd className="tabular-nums text-zinc-200">{t.peeks}× {t.peeks ? `· avg ${fmtS(t.avgPeekMs)}` : ''}</dd></div>
       {t.longestEyesUpMs != null && <div><dt className="text-zinc-500">Longest eyes-up stretch</dt><dd className="tabular-nums text-zinc-200">{fmtS(t.longestEyesUpMs)}</dd></div>}
-      <div><dt className="text-zinc-500">Brief glances</dt><dd className="tabular-nums text-zinc-200">{t.glances}</dd></div>
       <div><dt className="text-zinc-500">Looking away</dt><dd className="tabular-nums text-zinc-200">{fmtS(t.awayMs)}</dd></div>
       <div><dt className="text-zinc-500">Tracked</dt><dd className="tabular-nums text-zinc-200">{pct(t.coverage)} of run</dd></div>
     </dl>
@@ -189,11 +188,11 @@ export default function Results({ result, lessonCheck, mistakeCodes, peekCodes, 
         </div>
       )}
 
-      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 md:grid-cols-6">
+      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 md:grid-cols-[1fr_1fr_1.3fr_auto_1fr_auto]">
         <Stat label="raw" value={Math.round(r.rawWpm)} />
         <Stat label="consistency" value={r.consistency == null ? null : Math.round(r.consistency)} unit="%" />
         <Stat label="rollover" value={r.rollover ? Math.round((r.rollover.over / r.rollover.n) * 100) : null} unit="%" hint="keys pressed before the last one was up" />
-        <Stat label="characters" value={`${r.chars.correctWord}/${r.chars.incorrect}/${r.chars.extra}/${r.chars.missed}`} hint="correct / wrong / extra / missed" />
+        <Stat label="characters" value={<>{r.chars.correctWord}/<wbr />{r.chars.incorrect}/<wbr />{r.chars.extra}/<wbr />{r.chars.missed}</>} hint="correct / wrong / extra / missed" />
         <Stat label="corrections" value={r.backspaces} />
         <Stat label="time" value={Math.round(r.durationMs / 100) / 10} unit="s" decimals={1} />
       </dl>

@@ -453,6 +453,12 @@ function Meter({ value, marker = null, label }) {
   )
 }
 
+const SENSITIVITY_NOTE = {
+  strict: 'Also counts very quick looks, and now and then a blink.',
+  balanced: 'Counts looks of about a third of a second or longer.',
+  relaxed: 'Counts only looks of over half a second.',
+}
+
 /** Live view of the tracker, with ways to correct it on the spot. */
 function LiveCheck({ onQuickCheck }) {
   const s = useEye()
@@ -629,13 +635,16 @@ export default function EyeSetup() {
 
         {s.calibrated && (
           <div className="mt-6 grid gap-4 border-t border-zinc-800 pt-5 sm:grid-cols-[14rem_1fr]">
-            <label className="text-sm text-zinc-400">Sensitivity
-              <select value={s.settings.sensitivity} onChange={(e) => eye.setSettings({ sensitivity: e.target.value })} className="mt-1.5 block w-full rounded-lg bg-zinc-900 px-3 py-2 text-zinc-200">
-                <option value="strict">Strict – counts quick glances</option>
-                <option value="balanced">Balanced</option>
-                <option value="relaxed">Relaxed – only longer looks</option>
-              </select>
-            </label>
+            <div className="text-sm">
+              <label className="text-zinc-400">Sensitivity
+                <select value={s.settings.sensitivity} onChange={(e) => eye.setSettings({ sensitivity: e.target.value })} aria-describedby="sensitivity-note" className="mt-1.5 block w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-zinc-100 outline-none focus:border-emerald-600">
+                  <option value="strict">Strict</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="relaxed">Relaxed</option>
+                </select>
+              </label>
+              <p id="sensitivity-note" className="mt-1.5 text-xs text-zinc-500">{SENSITIVITY_NOTE[s.settings.sensitivity]}</p>
+            </div>
             <div className="space-y-2.5 sm:pt-6">
             <label className="flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={s.settings.hints} onChange={(e) => eye.setSettings({ hints: e.target.checked })} /> “Eyes up” reminder while typing</label>
             <label className="flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" className="h-4 w-4 accent-[color:var(--accent)]" checked={Boolean(s.settings.nudge)} onChange={(e) => { eye.setSettings({ nudge: e.target.checked }); if (e.target.checked) { unlockAudio(); playCue('nudge') } }} /> Soft sound when I look down (you can&apos;t see a reminder while looking at the keys)</label>

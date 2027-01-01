@@ -7,6 +7,7 @@
 // on the device.
 
 import { extractFeatures, meanLuma } from './landmarks.js'
+import { Pace } from './pace.js'
 import { blockTelemetry } from './telemetry.js'
 import { canUseWebGL } from './webgl.js'
 
@@ -34,9 +35,8 @@ function classifyCameraError(err) {
 }
 
 export class FaceTracker {
-  constructor({ targetFps = 24 } = {}) {
-    this.targetFps = targetFps
-    this.minGapMs = 1000 / targetFps
+  constructor({ targetFps = 15 } = {}) {
+    this.pace = new Pace(targetFps)
     this.video = null
     this.stream = null
     this.landmarker = null
@@ -46,7 +46,6 @@ export class FaceTracker {
     this.errorListeners = new Set()
     this.stats = { fps: 0, inferenceMs: 0, frames: 0, delegate: null, thread: 'main' }
     this._raf = null
-    this._lastRun = 0
     this._lastVideoTime = -1
     this._brightness = null
     this._lastBrightness = 0
@@ -178,7 +177,7 @@ export class FaceTracker {
           this._fpsWindow.push(now)
           while (this._fpsWindow.length && now - this._fpsWindow[0] > 2000) this._fpsWindow.shift()
           this.stats.fps = this._fpsWindow.length / 2
-          this.minGapMs = m.ms > 40 ? Math.max(1000 / this.targetFps, m.ms * 1.3) : 1000 / this.targetFps
+          this.pace.setGap(m.ms > 40 ? m.ms * 1.3 : 0)
           this._brightness = m.brightness
           for (const cb of this.listeners) cb({ t: m.t, features: m.features, brightness: m.brightness })
         }
@@ -282,9 +281,9 @@ export class FaceTracker {
     const v = this.video
     if (this.worker) {
       // one frame in flight at a time: if the worker is busy we simply skip this frame
-      if (!this._busy && now - this._lastRun >= this.minGapMs && v.readyState >= 2 && v.currentTime !== this._lastVideoTime) {
+      if (!this._busy && this.pace.ready(now) && v.readyState >= 2 && v.currentTime !== this._lastVideoTime) {
         this._lastVideoTime = v.currentTime
-        this._lastRun = now
+        this.pace.taken(now)
         this._busy = true
         createImageBitmap(v)
           .then((bitmap) => this.worker?.postMessage({ type: 'frame', bitmap, t: now }, [bitmap]))
@@ -297,9 +296,9 @@ export class FaceTracker {
       this._schedule()
       return
     }
-    if (now - this._lastRun >= this.minGapMs && v.readyState >= 2 && v.currentTime !== this._lastVideoTime) {
+    if (this.pace.ready(now) && v.readyState >= 2 && v.currentTime !== this._lastVideoTime) {
       this._lastVideoTime = v.currentTime
-      this._lastRun = now
+      this.pace.taken(now)
       this._sampleBrightness(now)
       const t0 = performance.now()
       const features = this._detect(v, now)
@@ -311,7 +310,7 @@ export class FaceTracker {
       while (this._fpsWindow.length && now - this._fpsWindow[0] > 2000) this._fpsWindow.shift()
       this.stats.fps = this._fpsWindow.length / 2
       // back off if inference is slow so typing stays responsive on modest laptops
-      this.minGapMs = this.stats.inferenceMs > 40 ? Math.max(1000 / this.targetFps, this.stats.inferenceMs * 1.8) : 1000 / this.targetFps
+      this.pace.setGap(this.stats.inferenceMs > 40 ? this.stats.inferenceMs * 1.8 : 0)
       for (const cb of this.listeners) cb({ t: now, features, brightness: this._brightness })
     }
     this._schedule()

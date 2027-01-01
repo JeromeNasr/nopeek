@@ -15,7 +15,7 @@ export const TRACKING_STATUS = Object.freeze({
 export const MIN_COVERAGE_MEASURED = 0.7
 export const MIN_COVERAGE_PARTIAL = 0.3
 
-const BUCKETS = ['screen', 'keyboard', 'away', 'uncertain', 'unavailable', 'glanceKeyboard', 'glanceAway']
+const BUCKETS = ['screen', 'keyboard', 'away', 'uncertain', 'unavailable']
 
 /**
  * Longest stretch of a run without a keyboard look, in ms.
@@ -39,7 +39,6 @@ export class SessionTally {
     this.ms = Object.fromEntries(BUCKETS.map((b) => [b, 0]))
     this.peeks = []
     this.causes = {} // why uncertain/unavailable time was lost: ms per cause
-    this.glances = 0
     this.awayEpisodes = 0
     this.lastT = null
     this.startT = null
@@ -110,10 +109,6 @@ export class SessionTally {
           // when one look turns straight into another, ending the first has moved the time already
           if (!ended) this._move(this._bucketOfState(e.from ?? STATE.SCREEN), now, since(e.startT))
           break
-        case 'glance':
-          if (e.kind === 'keyboard') this.glances++
-          this._move(this._bucketOfState(e.from ?? STATE.SCREEN), e.kind === 'keyboard' ? 'glanceKeyboard' : 'glanceAway', Math.min(e.durationMs, t - this.startT))
-          break
         default:
           break
       }
@@ -131,7 +126,7 @@ export class SessionTally {
   summary() {
     const m = this.ms
     const total = Object.values(m).reduce((a, b) => a + b, 0)
-    const measured = m.screen + m.keyboard + m.away + m.glanceKeyboard + m.glanceAway
+    const measured = m.screen + m.keyboard + m.away
     const coverage = total > 0 ? measured / total : 0
 
     let status
@@ -156,7 +151,6 @@ export class SessionTally {
       uncertainMs: Math.round(m.uncertain),
       unavailableMs: Math.round(m.unavailable),
       peeks: this.peeks.length,
-      glances: this.glances,
       awayEpisodes: this.awayEpisodes,
       avgPeekMs: peekMs.length ? Math.round(peekMs.reduce((a, b) => a + b, 0) / peekMs.length) : null,
       longestPeekMs: peekMs.length ? Math.round(Math.max(...peekMs)) : null,

@@ -1,9 +1,10 @@
 # Eye tracking design (v5)
 
-**Pipeline** (`src/eye/`): camera (`tracker.js`, 640×480, up to 24 fps, adaptive back-off, pauses when the tab is hidden)
-→ MediaPipe Face Landmarker in a **Web Worker** (`worker.js`, CPU, frames transferred as `ImageBitmap`; 478 landmarks,
-blendshapes and the facial transformation matrix) → `landmarks.js` features → `classifier.js` (decision) → `tally.js`
-(per-session accounting). Model and WASM are served from this origin; frames never leave the tab and are never stored.
+**Pipeline** (`src/eye/`): camera (`tracker.js`, 640×480, 15 pictures a second, 10 in light mode, fewer when the computer
+is busy, none while the tab is hidden; `pace.js` chooses the pictures) → MediaPipe Face Landmarker in a **Web Worker**
+(`worker.js`, CPU, frames transferred as `ImageBitmap`; 478 landmarks, blendshapes and the facial transformation matrix)
+→ `landmarks.js` features → `classifier.js` (decision) → `tally.js` (per-session accounting). Model and WASM are served
+from this origin; frames never leave the tab and are never stored.
 
 ## Signals
 Seven per-frame signals, all relative to the user's own calibration:
@@ -28,8 +29,16 @@ it up (by about 0.06 eye widths in the recordings below); a look down leaves it 
    widened, give a per-frame log-likelihood ratio, clamped to ±3 and scaled by frame confidence.
 3. **Filter.** A two-state continuous-time hidden Markov filter accumulates that evidence into P(keyboard)
    (switching rates 0.25/s to keyboard, 1/s back). One odd frame cannot flip the state; consistent evidence does quickly.
-4. **Decisions.** Keyboard when P ≥ 0.9 for 280 ms (balanced; 150 ms / 600 ms strict / relaxed); back to screen when
-   P ≤ 0.35 for 150 ms. Shorter looks are logged as *glances*. A peek is back-dated to when its evidence began.
+4. **Looks.** A look at the keyboard counts when the filter was sure (P ≥ 0.9; strict 0.85, relaxed 0.95) and the eyes
+   **rested** at the height of the keyboard (*t* ≥ 0.6) for 220 ms (strict 150 ms, relaxed 450 ms). In a blink the lids
+   pass that height too: they shut within about 0.13 s and then open again, often so slowly that it takes them half a
+   second. So time counts only while the eyes are open and *t* is not falling. Falling means faster than from the
+   keyboard to the screen in one second, plus twice the change from picture to picture that is usual for this person and
+   camera (learned while they look at the screen). Times are interpolated between two pictures, because a quick look is
+   only on four or five of them. Somebody who looked further down in the calibration than
+   they do while typing may not reach that height: for them 500 ms of rest beyond the point where screen and keyboard are
+   equally likely is enough. Back to the screen when P ≤ 0.35 for 150 ms. Begin and end are back-dated to the moment when
+   the score passed that point.
 5. **Eyelids.** Lids that look shut are read together with the lower lid (`readLids`): shut (a blink: no evidence),
    squint (the lids say nothing; the head may still vouch for the screen, never for the keyboard), or lowered (a deep look
    down: evidence as usual). If it stays unclear for over 600 ms it counts weakly as keyboard.
@@ -103,9 +112,9 @@ tuned while looking at these recordings. It shows that known mistakes are gone, 
   recordings, with several times their noise. Simulations of my own model validate logic, not webcams.
 * **Camera resolution**: 1280×720 vs 640×480 with simulated sensor noise gave the same landmark jitter at the same cost,
   so 640×480 is kept (and existing calibrations stay valid).
-* **Not validated**: looks with the eyes only (head still) on real people, people while typing, glasses glare, very low
-  light, cameras below the screen, Firefox/Safari with a real camera. The 10-second check exists so each user can validate
-  their own setup.
+* **Not validated**: the app's own calibration steps with many people, glasses that mirror the screen, very low light, cameras
+  below the screen, phones and tablets, Firefox and Safari with a real camera. The 10-second check exists so each user can
+  validate their own setup.
 
 ### Medians in the recordings
 Change against the screen look, in eye widths unless noted. The simulator uses these.
@@ -125,3 +134,5 @@ Change against the screen look, in eye widths unless noted. The simulator uses t
   handling, percentile posture adaptation, tone-guided calibration, 10-second self-check, safe recalibration.
   Later within v5, after testing on recordings: lower eyelid, head angle that ignores side tilt, faces hidden by a deep look
   or a turn, eyes-only check for posture changes, exact time accounting, calibration that waits for enough pictures.
+  After testing with 51 people typing: looks timed by how long the eyes rest at the height of the keyboard, which tells
+  them from slow blinks; evenly spaced pictures; no "brief glances" figure any more (most of them were blinks).

@@ -97,10 +97,19 @@ async function timedLessonProgressBackup() {
   for (let i = 0; Date.now() - t0 < 17500; i++) { const w = (await words(page))[i] ?? 'the'; await page.keyboard.type(`${w} `, { delay: 45 }) }
   check('timed test: typing past the bell keeps the results', await page.locator('text=words per minute').count() === 1)
   check('timed test saved', (await saved(page)).some((s) => s.mode === 'time-15'))
-  await go(page, '/learn/1.1'); await page.click('text=Start lesson'); await page.waitForSelector('.typing-word')
-  await typeRun(page)
+  await go(page, '/learn')
+  check('learn: starts with the first lesson, one stage open', await page.locator('main a:has-text("Start lesson 1.1")').count() === 1 && await page.locator('main details[open]').count() === 1)
+  await page.focus('summary:has-text("Full keyboard")'); await page.keyboard.press('Enter')
+  check('learn: later lessons can be opened with the keyboard', await page.locator('a:has-text("All letters")').isVisible())
+  await page.click('main a:has-text("Start lesson 1.1")'); await page.waitForSelector('h1:has-text("1.1")')
+  await page.click('text=Start lesson'); await page.waitForSelector('.typing-word')
+  await typeRun(page, { ms: 70 }) // runs under 5 seconds are not recorded
   await page.waitForSelector('text=/Lesson passed|Not passed yet/')
   check('lesson finishes with a verdict', true)
+  if (await page.locator('text=Lesson passed').count()) {
+    await go(page, '/learn')
+    check('learn: the next lesson follows', await page.locator('main a:has-text("Start lesson 1.2")').count() === 1 && /1 of 27 passed/.test(await page.locator('main').innerText()))
+  }
   await go(page, '/practice?kind=accuracy')
   check('practice drill loads', (await words(page)).length >= 20)
   await go(page, '/no-peek')

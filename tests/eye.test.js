@@ -252,7 +252,7 @@ describe('screen vs keyboard classification (simulated)', () => {
     expect(r.summary.discipline).toBeLessThan(95)
   })
 
-  it('a 200 ms downward flick is at most a glance, not a peek', () => {
+  it('a 200 ms flick of the eyes, no longer than a blink, is not a look', () => {
     const r = pipeline(user, [{ kind: 'screen', ms: 3000 }, { kind: 'down', ms: 200 }, { kind: 'screen', ms: 3000 }])
     expect(peeksOf(r)).toHaveLength(0)
     expect(r.summary.peeks).toBe(0)
@@ -277,12 +277,12 @@ describe('screen vs keyboard classification (simulated)', () => {
     expect(up.events.some((e) => e.type === 'peek-start')).toBe(false)
   })
 
-  it('ordinary blinks create neither peeks nor glances', () => {
+  it('ordinary blinks are not looks', () => {
     const sc = []
     for (let i = 0; i < 12; i++) sc.push({ kind: 'screen', ms: 2500 }, { kind: 'blink', ms: 150 })
     const r = pipeline(user, sc)
     expect(r.summary.peeks).toBe(0)
-    expect(r.summary.glances).toBe(0)
+    expect(r.summary.keyboardMs).toBe(0)
   })
 
   it('slow blinks (400 ms) are not peeks either', () => {
@@ -364,7 +364,7 @@ describe('screen vs keyboard classification (simulated)', () => {
   })
 
   it('sensitivity setting trades latency for stability', () => {
-    const sc = [{ kind: 'screen', ms: 3000 }, { kind: 'down', ms: 550 }, { kind: 'screen', ms: 3000 }]
+    const sc = [{ kind: 'screen', ms: 3000 }, { kind: 'down', ms: 400 }, { kind: 'screen', ms: 3000 }]
     const strict = pipeline(user, sc, { params: paramsFor('strict') })
     const relaxed = pipeline(user, sc, { params: paramsFor('relaxed') })
     expect(strict.summary.peeks).toBe(1)
@@ -377,15 +377,12 @@ describe('screen vs keyboard classification (simulated)', () => {
     const frames = run(user, [{ kind: 'screen', ms: 30000 }], { seed: 'glitch' })
     const glitchy = run(user, [{ kind: 'down', ms: 30000 }], { seed: 'g2' })
     let peeks = 0
-    let glances = 0
     frames.forEach((f, i) => {
       const feat = i % 23 === 0 ? glitchy[i]?.features ?? f.features : f.features // one wrong frame every ~1.1 s
       const ev = g.update(f.t, feat).events
       peeks += ev.filter((e) => e.type === 'peek-start').length
-      glances += ev.filter((e) => e.type === 'glance').length
     })
     expect(peeks).toBe(0)
-    expect(glances).toBe(0)
   })
 })
 
@@ -475,7 +472,6 @@ describe('what recordings of real people showed', () => {
   it('eyes narrowed at the screen (a frown, a laugh, bright light) are not a look at the keys', () => {
     const r = pipeline(user, [{ kind: 'screen', ms: 4000 }, { kind: 'squint', ms: 4000 }, { kind: 'screen', ms: 4000 }])
     expect(peeksOf(r)).toHaveLength(0)
-    expect(r.summary.glances).toBe(0)
     near(r.summary.screenMs, 12000)
   })
 
@@ -575,7 +571,7 @@ describe('what recordings of real people showed', () => {
       near(s.screenMs, 22000, within + 3000 / fps)
       expect(s.peeks).toBe(2)
       expect(s.totalMs).toBe(Math.round(r.frames.at(-1).t - r.frames[0].t))
-      expect(Math.abs(s.screenMs + s.keyboardMs + s.awayMs + s.uncertainMs + s.unavailableMs + Math.round(r.tally.ms.glanceKeyboard + r.tally.ms.glanceAway) - s.totalMs)).toBeLessThan(5)
+      expect(Math.abs(s.screenMs + s.keyboardMs + s.awayMs + s.uncertainMs + s.unavailableMs - s.totalMs)).toBeLessThan(5)
       const inPeeks = r.tally.peeks.reduce((sum, p) => sum + p.durationMs, 0)
       near(inPeeks, s.keyboardMs, 1)
     }
@@ -618,7 +614,6 @@ describe('what recordings of real people showed', () => {
       near(at[0], 24000, Math.max(250, 4000 / fps)) // to within four pictures
       near(r.summary.keyboardMs, 2000, 400)
       near(r.summary.screenMs, 33000, 700) // and none of it is "uncertain" either
-      expect(r.summary.glances).toBe(0)
     }
   })
 

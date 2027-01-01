@@ -69,5 +69,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js'],
+    testTimeout: 30_000, // the eye-tracking simulations take seconds, longer on a busy computer
   },
 })

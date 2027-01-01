@@ -7,17 +7,17 @@
 //   * a clear look flips it within a few frames,
 //   * a borderline look needs more frames,
 //   * frames that carry no information (blinks, bad light, half a face) simply hold it.
-// Peeks, brief glances and returns are read from P(keyboard) with hysteresis and a short
-// confirmation time.
+// A look at the keyboard (a "peek") also has to last. The lids of a blink go down in the same way, but they
+// start to open again at once, often slowly. So only the time counts in which the eyes rest at that height.
 //
 // States
 //   screen       looking at the screen
-//   keyboard     confirmed look down toward the keyboard (a "peek")
+//   keyboard     confirmed look down toward the keyboard
 //   away         confirmed look elsewhere (side, up, away from the desk)
 //   uncertain    we cannot tell (poor measurements, or evidence that stays ambiguous)
 //   unavailable  no face / camera lost
 
-import { frameLLR, lowerLid, projectScore, signalZ } from './calibration.js'
+import { decisionPoint, frameLLR, lowerLid, projectScore, signalZ } from './calibration.js'
 
 /**
  * One-Euro filter (Casiez et al.): heavy smoothing while a signal is steady, little
@@ -64,18 +64,22 @@ export const STATE = Object.freeze({
 export const STALL_MS = 1000
 
 export const SENSITIVITY = {
-  relaxed: { confirmDownMs: 600, pEnter: 0.95 },
-  balanced: { confirmDownMs: 280, pEnter: 0.9 },
+  relaxed: { confirmDownMs: 450, pEnter: 0.95 },
+  balanced: { confirmDownMs: 220, pEnter: 0.9 },
   strict: { confirmDownMs: 150, pEnter: 0.85 },
 }
 
 export const DEFAULT_PARAMS = {
-  confirmDownMs: 280,
+  confirmDownMs: 220, // rest at the height of the keyboard that makes a look
   pEnter: 0.9,
+  // score from which the eyes are at the height of the keyboard (0 = screen, 1 = as in the calibration)
+  lookHeight: 0.6,
+  // eyes that go up faster than this (1 = from the keyboard to the screen in a second) are not at rest
+  maxLift: 1,
+  sureMs: 500, // rest that makes a look when the eyes are clearly off the screen, but not as far down as in the calibration
   pExit: 0.35,
   exitConfirmMs: 150,
   confirmAwayMs: 800,
-  minBriefMs: 150,
   noFaceGraceMs: 600,
   // no pictures for this long (tab in the background, computer busy): nothing was measured
   stallMs: STALL_MS,
@@ -252,11 +256,72 @@ export function scoreFrame(profile, frame, { params = DEFAULT_PARAMS, offset = n
   return { label, t, llr, z, confidence }
 }
 
+/** P(keyboard) follows the eyes within this time, even at 5 pictures a second. */
+const LAG_MS = 600
+
+/** Pictures further apart than this say nothing about what happened between them. */
+const BRIDGE_MS = 250
+
+/** The score never stands quite still, least of all with a poor camera. A change this many times as large as usual is a movement. */
+const FLICKER_MARGIN = 2
+const FLICKER_STEP = 0.002
+
+/**
+ * When a signal passes zero, and how long it rested above: the time in which it did not fall faster than `maxFall`
+ * a second. At 10-24 pictures a second a quick look is only a few pictures long, so this is read from straight
+ * lines between the pictures, not from the pictures alone.
+ */
+export class Crossing {
+  constructor(maxFall = Infinity) {
+    this.maxFall = maxFall
+    this.reset()
+  }
+
+  reset() {
+    this.t = null // the last picture
+    this.x = null
+    this.rose = null // when it last passed zero
+    this.fell = null
+    this.restMs = 0 // rest above zero since restart()
+    this.blind = false
+  }
+
+  restart() {
+    this.restMs = 0
+  }
+
+  /** Nothing could be read from this picture (eyes shut, face turned): the time up to the next reading does not count. */
+  skip() {
+    this.blind = true
+  }
+
+  /** @param {number} [noise]  a fall of this much from one picture to the next means nothing */
+  update(t, x, noise = 0) {
+    const { t: t0, x: x0, blind } = this
+    this.t = t
+    this.x = x
+    this.blind = false
+    if (t0 == null) return
+    const gap = t - t0
+    const known = gap <= BRIDGE_MS
+    let above = 0
+    if (x >= 0 && x0 >= 0) above = Math.min(gap, BRIDGE_MS)
+    else if (x >= 0) {
+      this.rose = known ? t0 + (gap * x0) / (x0 - x) : t
+      above = t - this.rose
+    } else if (x0 >= 0) {
+      this.fell = known ? t0 + (gap * x0) / (x0 - x) : t0
+      above = this.fell - t0
+    }
+    if (!blind && x0 - x <= (this.maxFall * gap) / 1000 + noise) this.restMs += above
+  }
+}
+
 const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(q * (sorted.length - 1))))]
 
 /**
  * Temporal filter + state machine. Feed it timestamped feature frames; it emits events
- * (peek-start / peek-end / glance / away-start / away-end / lost) and keeps `state` current.
+ * (peek-start / peek-end / away-start / away-end / lost) and keeps `state` current.
  */
 export class GazeTracker {
   constructor(profile, params = DEFAULT_PARAMS) {
@@ -281,6 +346,10 @@ export class GazeTracker {
     this.aboveFrom = null
     this.enterSince = null // P(keyboard) >= pEnter continuously since
     this.belowSince = null // while in keyboard: P(keyboard) first dropped below 0.5
+    this.heights = { middle: new Crossing(this.params.maxLift), look: new Crossing(this.params.maxLift) }
+    this.flicker = 0.01
+    this.sure = false // P(keyboard) has been >= pEnter in this excursion
+    this.middle = decisionPoint(this.profile)
     this.exitSince = null
     this.awayCand = null
     this.awayExitSince = null
@@ -377,6 +446,27 @@ export class GazeTracker {
       this.pK = Math.min(1 - 1e-4, Math.max(1e-4, pk))
     }
 
+    const eyesUp = frame.reason === 'head-down-eyes-up'
+    if (eyesUp || (llr != null && frame.t != null && !frame.raised)) {
+      const x = eyesUp ? 0 : frame.t - this.tOffset
+      this._followFlicker(t, x - this.middle)
+      const noise = FLICKER_MARGIN * this.flicker
+      this.heights.middle.update(t, x - this.middle, noise)
+      this.heights.look.update(t, x - p.lookHeight, noise)
+    } else {
+      this.heights.middle.skip()
+      this.heights.look.skip()
+    }
+    // A look counts once the eyes have rested at the height of the keyboard for long enough. Somebody who looked
+    // further down in the calibration than they do now does not reach that height: they have to rest longer. For a
+    // quick look, the picture that shows its end can be the one that shows that it was long enough.
+    const rested = this.heights.look.restMs >= p.confirmDownMs || this.heights.middle.restMs >= Math.max(p.confirmDownMs, p.sureMs)
+    if (this.heights.middle.x < 0) {
+      // back at the height of the screen, if only between two blinks: the next time down counts from zero
+      this.heights.middle.restart()
+      this.heights.look.restart()
+    }
+
     if (frame.llr != null && frame.confidence >= 0.7 && !frame.raised) this._adapt(t, frame.t, eyesScore(this.profile, features, this.offset))
 
     const dip = features.pitch != null && this.profile.screen.pitch ? Math.abs(features.pitch - this.profile.screen.pitch.median - this.offset.pitch) : 0
@@ -392,11 +482,7 @@ export class GazeTracker {
       this.uncertainSince = null
       return this._out(events)
     }
-    if (this.awayCand && frame.label !== 'closed') { // people blink while they turn their head
-      const dur = t - this.awayCand.since
-      if (dur >= p.minBriefMs) emit({ type: 'glance', kind: 'away', startT: this.awayCand.since, durationMs: dur, from: this.awayCand.from })
-      this.awayCand = null
-    }
+    if (frame.label !== 'closed') this.awayCand = null // people blink while they turn their head
     if (this.state === STATE.AWAY && llr != null && this.pK < 0.5) {
       this.awayExitSince ??= t
       if (t - this.awayExitSince >= p.exitConfirmMs) this._endPeriod(this.awayExitSince, emit, STATE.SCREEN)
@@ -415,7 +501,7 @@ export class GazeTracker {
 
     // ---- keyboard ------------------------------------------------------------------
     if (this.state === STATE.KEYBOARD) {
-      if (this.pK < 0.5) this.belowSince ??= t
+      if (this.pK < 0.5) this.belowSince ??= this._changedAt(t, 'fell')
       else this.belowSince = null
       if (this.pK <= p.pExit) {
         this.exitSince ??= t
@@ -426,31 +512,24 @@ export class GazeTracker {
       return this._out(events)
     }
 
-    if (this.pK >= 0.5) {
-      if (this.aboveSince == null) {
-        this.aboveSince = t
-        this.aboveFrom = this.state
-      }
-    } else if (this.aboveSince != null) {
-      const dur = t - this.aboveSince
-      if (dur >= p.minBriefMs) emit({ type: 'glance', kind: 'keyboard', startT: this.aboveSince, durationMs: dur, from: this.aboveFrom })
-      this.aboveSince = null
-      this.aboveFrom = null
+    if (this.pK >= 0.5 && this.aboveSince == null) {
+      this.aboveSince = this._changedAt(t, 'rose')
+      this.aboveFrom = this.state
     }
-
     if (this.pK >= p.pEnter) {
       this.enterSince ??= t
-      if (t - this.enterSince >= p.confirmDownMs) {
-        this._confirmLook(t, emit)
-        return this._out(events)
-      }
+      this.sure = true
     } else {
       this.enterSince = null
     }
+    if (this.sure && rested) {
+      this._confirmLook(t, emit)
+      return this._out(events)
+    }
+    if (this.pK < 0.5) this._clearKeyboardCandidate()
 
     if (llr != null && this.state !== STATE.AWAY) {
       if (this.pK < 0.5) {
-        this.ambiguousSince = null
         this._set(STATE.SCREEN, t)
       } else {
         // probability stuck between "screen" and a confirmed look: say so honestly
@@ -459,6 +538,19 @@ export class GazeTracker {
       }
     }
     return this._out(events)
+  }
+
+  /** Learns how much the score usually changes from one picture to the next while the eyes are on the screen (the middle value). */
+  _followFlicker(t, x) {
+    const last = this.heights.middle
+    if (x >= 0 || !(last.x < 0) || last.blind || t - last.t > BRIDGE_MS) return
+    this.flicker += Math.abs(x - last.x) > this.flicker ? FLICKER_STEP : -Math.min(this.flicker, FLICKER_STEP)
+  }
+
+  /** When the eyes went down ('rose') or came back ('fell'), now that P(keyboard) has followed. */
+  _changedAt(t, how) {
+    const at = this.heights.middle[how]
+    return at != null && t - at <= LAG_MS ? at : t
   }
 
   _confirmLook(t, emit) {
@@ -488,10 +580,13 @@ export class GazeTracker {
     this.aboveFrom = null
     this.enterSince = null
     this.ambiguousSince = null
+    this.sure = false
   }
 
   _clearCandidates() {
     this._clearKeyboardCandidate()
+    this.heights.middle.reset()
+    this.heights.look.reset()
     this.awayCand = null
     this.awayExitSince = null
     this.uncertainSince = null

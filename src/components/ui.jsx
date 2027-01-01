@@ -40,11 +40,15 @@ export function PageHeader({ title, subtitle, children }) {
   )
 }
 
+export function Chevron({ className }) {
+  return <svg viewBox="0 0 24 24" className={cx('h-3.5 w-3.5 shrink-0 transition-transform', className)} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+}
+
 /** Section heading: small, quiet, with a hairline. */
 export function SectionTitle({ children, aside, className }) {
   return (
-    <div className={cx('mb-4 flex items-baseline justify-between gap-3 border-b border-zinc-800 pb-2', className)}>
-      <h2 className="font-sans text-sm font-medium text-zinc-300">{children}</h2>
+    <div className={cx('mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-zinc-800 pb-2', className)}>
+      <h2 className="font-sans! text-sm font-medium text-zinc-300">{children}</h2>
       {aside && <span className="text-xs text-zinc-500">{aside}</span>}
     </div>
   )
