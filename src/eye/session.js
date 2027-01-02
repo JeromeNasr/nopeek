@@ -8,6 +8,7 @@ import { readJSON, removeKey, writeJSON } from '../data/localStore.js'
 import { onOtherTab } from '../data/otherTabs.js'
 import { buildProfile, cleanSamples, preflight, PROFILE_FIT, profileUsable } from './calibration.js'
 import { GazeTracker, paramsFor, STATE } from './classifier.js'
+import { withMissedLook } from './missedLook.js'
 import { isLite } from '../lib/prefs.js'
 import { SessionTally } from './tally.js'
 import { FaceTracker } from './tracker.js'
@@ -195,9 +196,7 @@ class EyeSession {
     const { samples } = await this._collect(ms, 16, label === 'down')
     onEnd?.()
     if (samples.length < 12) return null
-    // the calibration itself always stays, together with the latest corrections
-    const [key, first] = label === 'down' ? ['downSegments', 2] : ['screenSegments', 6]
-    const next = { ...stored, [key]: [...stored[key].slice(0, first), ...[...stored[key].slice(first), compact(samples)].slice(-6)] }
+    const next = this._withCorrection(stored, label === 'down' ? 'downSegments' : 'screenSegments', samples)
     const profile = buildProfile(this._dataFrom(next))
     // a correction must never destroy a working calibration
     if (profile.ok) {
@@ -205,6 +204,29 @@ class EyeSession {
       this._setProfile(profile)
     }
     return profile
+  }
+
+  /** The calibration itself always stays, together with the latest corrections. */
+  _withCorrection(stored, key, samples) {
+    const first = key === 'downSegments' ? 2 : 6
+    return { ...stored, [key]: [...stored[key].slice(0, first), ...[...stored[key].slice(first), compact(samples)].slice(-6)] }
+  }
+
+  /**
+   * Add the look of the 10-second check to the calibration, if the tracker missed a good part of it and would not miss it then.
+   * @returns {boolean} whether the calibration has changed
+   */
+  learnLook(look, screen) {
+    const stored = readJSON(SAMPLES_KEY)
+    if (!stored || !profileUsable(this.profile)) return false
+    const { downSegments } = this._withCorrection(stored, 'downSegments', look)
+    const before = { ...stored, downSegments: downSegments.slice(0, -1) }
+    const check = { look: downSegments.at(-1), screen, gap: 1000 / (this.runtime.fps || 15), params: paramsFor(this.settings.sensitivity) }
+    const profile = withMissedLook(this.profile, this._dataFrom(before), check)
+    if (!profile) return false
+    writeJSON(SAMPLES_KEY, { ...stored, downSegments })
+    this._setProfile(profile)
+    return true
   }
 
   /** Collects pictures of the face for `ms`, and longer (up to three times) when a slow computer delivers few of them. */

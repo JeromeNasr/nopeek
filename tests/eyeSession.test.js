@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildProfile, PROFILE_FIT } from '../src/eye/calibration.js'
-import { calibrationSamples, makeUser, run, scaledUser } from './helpers/gazeSim.js'
+import { GazeTracker } from '../src/eye/classifier.js'
+import { calibrationSamples, makeUser, run, scaledUser, steadyUser } from './helpers/gazeSim.js'
 
 // The eye session keeps its data in localStorage; each test gets an empty one and a fresh copy of the module.
 function storage(entries = {}) {
@@ -126,5 +127,63 @@ describe('collecting pictures on a slow computer', () => {
     const after = saved('eye.samples.v5').screenSegments
     expect(after).toHaveLength(12)
     expect(after.slice(0, 6)).toEqual(original)
+  })
+})
+
+describe('the 10-second check shows a look that the calibration does not have', () => {
+  const pictures = (user, kind, ms = 2000, seed = kind) => run(user, [{ kind, ms }], { fps: 15, seed }).map((x) => x.features)
+  /** The same person while typing: looks at the keys that go less far down. */
+  const typing = (user) => ({ ...user, downDelta: Object.fromEntries(Object.entries(user.downDelta).map(([k, v]) => [k, v * 0.75])) })
+  // somebody who bent far down over the keys while calibrating, both times
+  async function calibrated(user, looks = ['deep', 'deep']) {
+    const samples = { ...samplesOf(user), downSegments: looks.map((kind, i) => pictures(user, kind, 2900, `d${i}`)) }
+    const eye = await load({ 'eye.profile.v5': profileOf(samples), 'eye.samples.v5': samples })
+    expect(eye.getSnapshot().calibrated).toBe(true)
+    return { eye, samples }
+  }
+  /** Share of a 1.5 s look (or of screen time) that the tracker calls a look at the keyboard. */
+  const seen = (profile, user, kind) => {
+    const g = new GazeTracker(profile), f = run(user, [{ kind: 'screen', ms: 4000 }, { kind, ms: 1500 }, { kind: 'screen', ms: 2000 }], { fps: 15, seed: `try-${kind}` })
+    const on = f.filter((x) => g.update(x.t, x.features, x.brightness).state === 'keyboard' && x.kind === kind).length
+    return on / f.filter((x) => x.kind === kind).length
+  }
+
+  it.each([['in good light', steadyUser()], ['with a noisy camera', makeUser()]])('the look is learned, %s', async (_, user) => {
+    const { eye } = await calibrated(user)
+    expect(seen(eye.getSnapshot().profile, typing(user), 'down')).toBeLessThan(0.1)
+    expect(eye.learnLook(pictures(typing(user), 'down'), pictures(user, 'screen'))).toBe(true)
+    const { profile, calibrated: still } = eye.getSnapshot()
+    expect(still).toBe(true)
+    expect(seen(profile, typing(user), 'down')).toBeGreaterThan(0.5)
+    expect(seen(profile, user, 'deep')).toBeGreaterThan(0.5)
+    for (const kind of ['screen', 'screen-low', 'blink', 'squint', 'chin-up']) expect(seen(profile, user, kind)).toBe(0)
+  })
+
+  it.each(['screen', 'screen-low', 'blink', 'squint', 'chin-up', 'away', 'nod', 'tilt'])('nothing is learned from "%s": the person did not look at the keys', async (kind) => {
+    for (const [user, looks] of [[steadyUser()], [makeUser()], [steadyUser(), ['down', 'deep']]]) {
+      const { eye, samples } = await calibrated(user, looks), before = eye.getSnapshot().profile
+      expect(eye.learnLook(pictures(user, kind), pictures(user, 'screen'))).toBe(false)
+      expect(eye.getSnapshot().profile).toEqual(before)
+      expect(saved('eye.samples.v5')).toEqual(JSON.parse(JSON.stringify(samples)))
+    }
+  })
+
+  it('nothing changes when the calibration knows the look already', async () => {
+    for (const user of [steadyUser(), makeUser()]) {
+      for (const looks of [['down', 'down'], ['down', 'deep'], ['deep', 'deep']]) {
+        const { eye } = await calibrated(user, looks)
+        for (const kind of new Set(looks)) expect(eye.learnLook(pictures(user, kind), pictures(user, 'screen'))).toBe(false)
+      }
+      const { eye } = await calibrated(user), look = () => pictures(typing(user), 'down')
+      expect(eye.learnLook(look(), pictures(user, 'screen'))).toBe(true)
+      expect(eye.learnLook(look(), pictures(user, 'screen'))).toBe(false)
+    }
+  })
+
+  it('nothing is learned without enough pictures, or without a calibration', async () => {
+    const user = steadyUser(), { eye } = await calibrated(user)
+    expect(eye.learnLook(pictures(user, 'down', 300), pictures(user, 'screen'))).toBe(false)
+    expect(eye.learnLook([], [])).toBe(false)
+    expect((await load({})).learnLook(pictures(user, 'down'), pictures(user, 'screen'))).toBe(false)
   })
 })

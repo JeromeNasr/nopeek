@@ -15,14 +15,14 @@
 5. Third-party CDN load; privacy claim not verifiable.
 
 ## 3. Eye-tracking improvements (see `docs/EYE_TRACKING.md`)
-MediaPipe Face Landmarker (iris + head pose) served locally; personal 2-class calibration with measured quality and refusal when unreliable; multi-signal classification with 5 outcomes (screen / keyboard / away / brief glance / uncertain-unavailable); hysteresis, dwell, blink/loss/reacquisition handling, bounded posture drift; explicit measured-vs-unavailable accounting; camera lifecycle (stops on leave, tab hidden, device lost); GPU→CPU fallback.
+MediaPipe Face Landmarker (iris + head pose) served locally; personal 2-class calibration with measured quality and refusal when unreliable; multi-signal classification with 4 outcomes (screen / keyboard / away / uncertain-unavailable); hysteresis, dwell, blink/loss/reacquisition handling, bounded posture drift; explicit measured-vs-unavailable accounting; camera lifecycle (stops on leave, tab hidden, device lost); GPU→CPU fallback.
 
 ## 4. Monkeytype integration & licensing
 Source studied; **no code copied** (GPL-3.0 would force TouchType to be GPL-3.0; engine is not separable). Clean-room engine reproduces the behaviours/formulas. Details and what to do if you ever copy code: `NOTICE.md`. I am not a lawyer; if you want to ship Monkeytype code, adopt GPL-3.0 deliberately.
 
 ## 5. New typing & training features
 Engine (`src/engine`): time (15/30/60/120) / word (10–100) / custom text; punctuation, numbers, quotes, code; per-char feedback, extra chars, word-delete, step-back only into wrong words, WPM/raw/accuracy/consistency/rhythm, per-second history, deterministic seeded text; input via hidden textarea (IME, virtual keyboards, dead keys), timestamps from `event.timeStamp`; direct-DOM smooth caret + 3-line scroll, memoised words.
-Curriculum (27 lessons, 6 stages) defined on *physical keys* so it works on 6 layouts; passing requires measured accuracy/speed/consistency/rhythm/correction targets; test-out allowed for locked lessons. Deterministic generators for lessons and for targeted drills (keys, bigrams, finger, accuracy, speed, rhythm, numbers, punctuation, capitals, eyes-up).
+Curriculum (27 lessons, 6 stages) defined on *physical keys* so it works on 6 layouts; passing requires measured accuracy/speed/consistency/rhythm/correction targets; any lesson can be taken at any time. Deterministic generators for lessons and for targeted drills (keys, bigrams, finger, accuracy, speed, rhythm, numbers, punctuation, capitals, eyes-up).
 
 ## 6. Keyboard personalisation
 19 layouts (see section 26), detected where possible and selectable, ANSI/ISO, form factor (60/65/75/TKL/full/laptop), per-key finger overrides. Inference where honest: `navigator.keyboard.getLayoutMap()` (Chromium) and observed (code,key) pairs suggest the OS layout; ISO inferred only if an ISO-only key is pressed. **Not possible**: identifying keyboard model/size or which finger pressed a key – stated in the UI.
@@ -359,6 +359,20 @@ Existing calibrations stay valid and are fitted again automatically.
 ## 33. Progress page
 
 It showed everything at once: more than a dozen blocks, several of them empty for most people. It now opens with your speed, whether it changes, and one thing to do next. The rest is one click away: Keys, Eyes and History, each with its own address, so links and "back" work. Blocks without data say what is needed instead of showing zeros. Speed and accuracy each have their own chart with their own scale; they used to share one chart with two scales. The app now says "run" everywhere instead of switching between "run" and "session".
+
+## 34. Eye tracking, measured on 51 people
+
+The last check had two people in it, and neither of them typed. This one used a public data set: 51 people who type in front of a webcam while a professional eye tracker records where they look. It is the first measurement of how often TouchType is right. Method, all numbers and limits are in `docs/EYE_TRACKING.md`.
+
+* **Half of the quick looks were missed.** Nearly every look of more than half a second was noticed, but only 44 % of those of 0.3 to 0.5 s. Now it is 83 %, and 51 % instead of 26 % of the even quicker ones.
+* **The first attempt was not good enough.** Counting shorter looks found more of them, but on people it had not been tried on before it also reported twice as many looks that were none, mostly blinks. Blinks shut quickly and open slowly; the lids can take half a second. Time now counts only while the eyes are open and rest at the height of the keyboard. That leaves 0.2 looks a minute that were none, as before, and halves the mistakes.
+* **"Brief glances" are gone from the results.** The eye tracker showed that most of them were blinks.
+* **The camera ran at 15 pictures a second, not 24.** Most cameras deliver a picture every 33 ms, and "at least 42 ms after the last one" takes every second of those. Measured on the recordings, 15 evenly spaced pictures find as many looks as 24, so 15 it is, and 10 in light mode.
+* **The price**: in the recordings of two people who move their heads, strong nodding is now taken for a look 6 % of the time instead of 1 %. People who type do not seem to nod like that; in the 51 recordings looks that were none did not increase.
+* **No better for reading.** On recordings of the same people searching the web, which nothing had been tried on, old and new version both report about 0.7 looks a minute that were none. Much of that comes from test calibrations that did not contain the lower part of the screen: with ones that do, 7 instead of 28 in the same recordings. The app's own calibration has two dots at the bottom of the screen.
+* **The 10-second check learns a look it does not know.** To somebody who bends further down while calibrating than while typing it used to say "look down more clearly", the wrong direction. Now it adds the look it was shown to the calibration, if the tracker then recognises clearly more of it. That does not repair everything: with calibrations from people's deepest looks the mistakes go from 0.87 to 0.78 a minute, with normal ones there are 0.66.
+
+The eye tracking panel tells users the numbers for typing under "How accurate is it?".
 
 ## 35. Learn, Practice, Coach: one next step
 

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 366" width="760" height="366" role="img" aria-label="Share of looks at the keyboard noticed, before and now. over 1 second: 98 to 99 percent. 0.5 to 1 second: 95 to 96 percent. 0.3 to 0.5 seconds: 44 to 83 percent. 0.1 to 0.3 seconds: 26 to 51 percent." font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<rect width="760" height="366" rx="14" fill="#161927"/>
+<text x="28" y="40" fill="#f4f5fb" font-size="19" font-weight="600">Looks at the keyboard that TouchType notices</text>
+<text x="28" y="62" fill="#9fa6c4" font-size="13">20 people who were only used for checking, typing for 153 minutes, compared with an eye tracker</text>
+<circle cx="35" cy="90" r="6" fill="#56609e" stroke="#161927" stroke-width="2"/>
+<text x="48" y="94.5" fill="#9fa6c4" font-size="13">before</text>
+<circle cx="110" cy="90" r="6" fill="#8fa0ff" stroke="#161927" stroke-width="2"/>
+<text x="123" y="94.5" fill="#9fa6c4" font-size="13">now</text>
+<line x1="190" x2="190" y1="116" y2="294" stroke="#2c3149"/>
+<text x="190" y="314" fill="#9fa6c4" font-size="12" text-anchor="middle">0%</text>
+<line x1="295" x2="295" y1="116" y2="294" stroke="#2c3149"/>
+<text x="295" y="314" fill="#9fa6c4" font-size="12" text-anchor="middle">25%</text>
+<line x1="400" x2="400" y1="116" y2="294" stroke="#2c3149"/>
+<text x="400" y="314" fill="#9fa6c4" font-size="12" text-anchor="middle">50%</text>
+<line x1="505" x2="505" y1="116" y2="294" stroke="#2c3149"/>
+<text x="505" y="314" fill="#9fa6c4" font-size="12" text-anchor="middle">75%</text>
+<line x1="610" x2="610" y1="116" y2="294" stroke="#2c3149"/>
+<text x="610" y="314" fill="#9fa6c4" font-size="12" text-anchor="middle">100%</text>
+<text x="28" y="137" fill="#f4f5fb" font-size="14">over 1 second</text>
+<text x="28" y="153" fill="#9fa6c4" font-size="12">710 looks</text>
+<line x1="601.6" x2="605.8" y1="138" y2="138" stroke="#56609e" stroke-width="3" stroke-linecap="round"/>
+<circle cx="601.6" cy="138" r="6" fill="#56609e" stroke="#161927" stroke-width="2"/>
+<circle cx="605.8" cy="138" r="6" fill="#8fa0ff" stroke="#161927" stroke-width="2"/>
+<text x="640" y="143" fill="#f4f5fb" font-size="15" font-weight="600">98 → 99%</text>
+<text x="28" y="179" fill="#f4f5fb" font-size="14">0.5 to 1 second</text>
+<text x="28" y="195" fill="#9fa6c4" font-size="12">480 looks</text>
+<line x1="589" x2="593.2" y1="180" y2="180" stroke="#56609e" stroke-width="3" stroke-linecap="round"/>
+<circle cx="589" cy="180" r="6" fill="#56609e" stroke="#161927" stroke-width="2"/>
+<circle cx="593.2" cy="180" r="6" fill="#8fa0ff" stroke="#161927" stroke-width="2"/>
+<text x="640" y="185" fill="#f4f5fb" font-size="15" font-weight="600">95 → 96%</text>
+<text x="28" y="221" fill="#f4f5fb" font-size="14">0.3 to 0.5 seconds</text>
+<text x="28" y="237" fill="#9fa6c4" font-size="12">214 looks</text>
+<line x1="374.8" x2="538.6" y1="222" y2="222" stroke="#56609e" stroke-width="3" stroke-linecap="round"/>
+<circle cx="374.8" cy="222" r="6" fill="#56609e" stroke="#161927" stroke-width="2"/>
+<circle cx="538.6" cy="222" r="6" fill="#8fa0ff" stroke="#161927" stroke-width="2"/>
+<text x="640" y="227" fill="#f4f5fb" font-size="15" font-weight="600">44 → 83%</text>
+<text x="28" y="263" fill="#f4f5fb" font-size="14">0.1 to 0.3 seconds</text>
+<text x="28" y="279" fill="#9fa6c4" font-size="12">234 looks</text>
+<line x1="299.2" x2="404.2" y1="264" y2="264" stroke="#56609e" stroke-width="3" stroke-linecap="round"/>
+<circle cx="299.2" cy="264" r="6" fill="#56609e" stroke="#161927" stroke-width="2"/>
+<circle cx="404.2" cy="264" r="6" fill="#8fa0ff" stroke="#161927" stroke-width="2"/>
+<text x="640" y="269" fill="#f4f5fb" font-size="15" font-weight="600">26 → 51%</text>
+<text x="28" y="346" fill="#9fa6c4" font-size="12.5">Looks counted that were none: 25 before, 25 now (judging by the pictures, really about twice as many).</text>
+</svg>

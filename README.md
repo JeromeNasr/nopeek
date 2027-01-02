@@ -4,6 +4,16 @@ A touch-typing trainer: structured lessons, personalised drills built from your 
 a typing test whose statistics are computed by Monkeytype's own code, and optional **on-device** eye tracking that measures how often you look at the keyboard.
 Practice words in 11 languages, 19 keyboard layouts.
 
+## Does the eye tracking work?
+
+It runs in the browser with an ordinary webcam. To find out how often it is right, it was compared with a professional eye
+tracker, on public recordings of people typing ("The Eye of the Typer", Brown University). 44 of the 51 people could be
+tested. 24 of them were used to improve it, the other 20 only to check the result:
+
+![Share of looks at the keyboard that are noticed, by how long they last](docs/looks-noticed.svg)
+
+Method, limits and where it goes wrong: [`docs/EYE_TRACKING.md`](docs/EYE_TRACKING.md).
+
 ## Run
 
 ```bash
@@ -26,7 +36,7 @@ it is applied (falls back to legacy columns) but new analytics need it. See `doc
 
 ## Docs
 * `docs/REPORT.md` – audit, root causes, architecture, measurements, limitations, what needs physical-webcam validation
-* `docs/EYE_TRACKING.md` – pipeline, classifier, calibration, privacy
+* `docs/EYE_TRACKING.md` – pipeline, decision model, calibration, how accurate it is
 * `docs/DEPLOY.md` – publishing safely, optional settings, turning accounts on
 * `NOTICE.md` – licence (GPL-3.0) and third-party notices, including the Monkeytype code in `src/vendor/monkeytype/`
 

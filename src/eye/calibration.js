@@ -31,7 +31,7 @@ const SHRINKAGE = 0.25
 export const MIN_SAMPLES = 40
 export const PROFILE_VERSION = 5
 /** Raised when profiles are fitted better from the same numbers; session.js then fits stored ones again. */
-export const PROFILE_FIT = 2
+export const PROFILE_FIT = 3
 // emission model: real typing is less tidy than calibration, so both score
 // distributions are widened, and real peeks are often shallower than the requested one
 export const SCREEN_WIDEN = 1.6
@@ -39,6 +39,8 @@ export const KEY_WIDEN = 1.3
 export const KEY_DEPTH = 0.9
 const DOF = 4
 export const LLR_CLAMP = 3
+/** Every way of peeking that was calibrated has to score clearly above the decision point: at least this many times as high. */
+const CLEAR_OF_DECISION = 1.5
 
 /** Median and robust SD (1.4826·MAD), after trimming gross outliers. */
 export function robustStats(values, floor = 0) {
@@ -215,7 +217,7 @@ export function studentLogPdf(x, m, s, v = DOF) {
 export function frameLLR(profile, t, tOffset = 0) {
   const e = profile.emission
   if (!e || t == null) return null
-  const x = t - tOffset
+  const x = Math.min(t - tOffset, e.cap ?? Infinity)
   const ls = studentLogPdf(x, e.s.mu, e.s.sd * SCREEN_WIDEN)
   const lk = studentLogPdf(x, e.k.mu * KEY_DEPTH, e.k.sd * KEY_WIDEN)
   return Math.max(-LLR_CLAMP, Math.min(LLR_CLAMP, lk - ls))
@@ -288,8 +290,30 @@ function fitFull(s, d, dSegs = []) {
   if (model.axes.length) {
     const { s: es, k: ek } = emissionFor(full, s, d)
     full.emission = { s: es, k: ek }
+    if (protos.length) separateDepths(full, dSegs)
   }
   return full
+}
+
+/**
+ * On the scale of a shallow look (1), a deep one scores 2 or 3. When most pictures show the deep look, "typical" is so high
+ * that the shallow one falls short of it, although it was calibrated too. Then every look is measured on its own scale.
+ */
+function separateDepths(full, dSegs) {
+  const scores = (frames, score) => frames.map((f) => score(f).t).filter((t) => t != null)
+  const shallowest = Math.min(...full.protos.map((p) => {
+    const own = dSegs.filter((seg) => seg.length >= 15 && !distinctStyles(p, { down: classStats(seg) }))
+    return median(scores(own.flat(), (f) => projectScore(full, f)))
+  }))
+  if (!(shallowest < decisionPoint(full) * CLEAR_OF_DECISION)) return
+  const own = dSegs.flatMap((seg) => {
+    const stats = { down: classStats(seg) }
+    const p = full.protos.find((q) => !distinctStyles(q, stats)) ?? full
+    return scores(seg, (f) => projectAxes(p.axes, full.screen, f))
+  })
+  const k = robustStats(own, 0.1)
+  // deeper than the calibrated look is no less a look: the evidence stops growing there instead of falling again
+  full.emission = { ...full.emission, k: { mu: Math.max(k.median, full.emission.s.mu + 0.3), sd: k.sd }, cap: k.median }
 }
 
 /** Fraction of frames the per-frame evidence would assign to the wrong look. */
